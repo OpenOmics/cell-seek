@@ -262,12 +262,6 @@ def setup(sub_args, ifiles, repo_path, output_path):
     git_hash = git_commit_hash(repo_path)
     config["project"]["git_commit_hash"] = git_hash  # Add latest git commit hash
     config["project"]["pipeline_path"] = repo_path  # Add path to installation
-    # Recorded so the Snakefile can gate cluster-submission-only behavior
-    # (e.g. job grouping, see workflow/rules/gex.smk) to Skyline, where a
-    # large per-sample job count can dominate its smaller queue. Biowulf's
-    # queue has enough headroom that per-rule job granularity is preferred
-    # there for finer-grained restart/monitoring.
-    config["project"]["is_skyline"] = is_skyline()
 
     # Add all cli options for data provenance
     for opt, v in vars(sub_args).items():
@@ -1396,17 +1390,26 @@ def dryrun(
         str(1),
         "--configfile={}".format(config),
     ]
-    if is_skyline():
-        # Snakemake only merges rules into group jobs (see the "group:"
-        # directives in workflow/rules/gex.smk, gated to Skyline) when run
-        # in cluster mode; a bare --cores dry-run is "local" execution,
-        # where group definitions are silently ignored. Pass a real
-        # --cluster-config plus a no-op --cluster command (dry-run never
+    try:
+        with open(os.path.join(outdir, config)) as fh:
+            group_jobs = json.load(fh).get("options", {}).get("group_jobs") == "True"
+    except (OSError, ValueError):
+        group_jobs = False
+
+    if group_jobs:
+        # Snakemake only merges rules into group jobs (see the "group:"/
+        # "localrules:" directives in workflow/Snakefile and
+        # workflow/rules/gex.smk, enabled via `cell-seek run --group-jobs`)
+        # when run in cluster mode; a bare --cores dry-run is "local"
+        # execution, where group definitions are silently ignored. Pass a
+        # real --cluster-config (matching whichever file submit() will
+        # actually use) plus a no-op --cluster command (dry-run never
         # actually invokes it) purely so the preview reflects the grouped
         # jobs that will actually be submitted.
+        cluster_json = "cluster.skyline.json" if is_skyline() else "cluster.json"
         cmd += [
             "--cluster-config",
-            os.path.join("config", "cluster.skyline.json"),
+            os.path.join("config", cluster_json),
             "--cluster",
             "true",
         ]

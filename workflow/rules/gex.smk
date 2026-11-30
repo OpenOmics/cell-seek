@@ -517,10 +517,10 @@ rule sampleCleanup:
         html = join(workpath, "{sample}", "outs", "web_summary.html")
     output:
         cleanup = touch(join(workpath, "cleanup", "{sample}.samplecleanup"))
-    # Runs inline in the master Snakemake process on Skyline instead of its
-    # own sbatch job (see the "localrules:" directive in the Snakefile) --
-    # it's a near-instant cleanup step that would otherwise cost its own
-    # queue slot on smaller clusters for no benefit.
+    # Runs inline in the master Snakemake process when --group-jobs is set
+    # instead of its own sbatch job (see the "localrules:" directive in
+    # the Snakefile) -- it's a near-instant cleanup step that would
+    # otherwise cost its own queue slot for no benefit.
     params:
         rname = "sampleCleanup",
         cr_temp = join(workpath, "{sample}", "SC_RNA_COUNTER_CS")

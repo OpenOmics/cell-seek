@@ -1317,6 +1317,20 @@ def parsed_arguments(name, description):
         help=argparse.SUPPRESS,
     )
 
+    # Merge per-sample rules into group jobs (one sbatch submission per
+    # sample instead of one per rule, see the "group:"/"localrules:"
+    # directives in workflow/Snakefile and workflow/rules/gex.smk).
+    # Intended for clusters with a small/shared job queue (e.g. Skyline),
+    # where a large per-sample job count can dominate the queue; left off
+    # by default to preserve per-rule job granularity elsewhere.
+    subparser_run.add_argument(
+        "--group-jobs",
+        action="store_true",
+        required=False,
+        default=False,
+        help=argparse.SUPPRESS,
+    )
+
     # Singularity cache directory,
     # default uses output directory
     subparser_run.add_argument(
