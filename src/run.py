@@ -262,6 +262,12 @@ def setup(sub_args, ifiles, repo_path, output_path):
     git_hash = git_commit_hash(repo_path)
     config["project"]["git_commit_hash"] = git_hash  # Add latest git commit hash
     config["project"]["pipeline_path"] = repo_path  # Add path to installation
+    # Recorded so the Snakefile can gate cluster-submission-only behavior
+    # (e.g. job grouping, see workflow/rules/gex.smk) to Skyline, where a
+    # large per-sample job count can dominate its smaller queue. Biowulf's
+    # queue has enough headroom that per-rule job granularity is preferred
+    # there for finer-grained restart/monitoring.
+    config["project"]["is_skyline"] = is_skyline()
 
     # Add all cli options for data provenance
     for opt, v in vars(sub_args).items():
@@ -1379,19 +1385,34 @@ def dryrun(
     @return dryrun_output <str>:
         Byte string representation of dryrun command
     """
+    cmd = [
+        "snakemake",
+        "-np",
+        "-s",
+        str(snakefile),
+        "--use-singularity",
+        "--rerun-incomplete",
+        "--cores",
+        str(1),
+        "--configfile={}".format(config),
+    ]
+    if is_skyline():
+        # Snakemake only merges rules into group jobs (see the "group:"
+        # directives in workflow/rules/gex.smk, gated to Skyline) when run
+        # in cluster mode; a bare --cores dry-run is "local" execution,
+        # where group definitions are silently ignored. Pass a real
+        # --cluster-config plus a no-op --cluster command (dry-run never
+        # actually invokes it) purely so the preview reflects the grouped
+        # jobs that will actually be submitted.
+        cmd += [
+            "--cluster-config",
+            os.path.join("config", "cluster.skyline.json"),
+            "--cluster",
+            "true",
+        ]
     try:
         dryrun_output = subprocess.check_output(
-            [
-                "snakemake",
-                "-np",
-                "-s",
-                str(snakefile),
-                "--use-singularity",
-                "--rerun-incomplete",
-                "--cores",
-                str(1),
-                "--configfile={}".format(config),
-            ],
+            cmd,
             cwd=outdir,
             stderr=subprocess.STDOUT,
         )

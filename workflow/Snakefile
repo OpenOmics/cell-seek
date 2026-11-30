@@ -44,6 +44,11 @@ inputs = config['options']['input']
 samples  = config['samples']
 workpath = config['project']['workpath']
 genome = config['options']['genome']
+# Only merge per-sample rules into group jobs (see workflow/rules/gex.smk)
+# when running on Skyline. Group definitions are ignored by Snakemake for
+# local execution regardless, but are honored for any --cluster run, so
+# this keeps Biowulf's per-rule job granularity unchanged.
+group_jobs = config['project'].get('is_skyline', False)
 features = config['options']['features']       # Features files for cellranger (not used in all pipelines)
 libraries = config['options']['libraries']     # Libraries files for cellranger (not used in all pipelines)
 CMO_REF = config['options']['cmo_reference']     # CMO Reference files for cellranger (only used in multi pipeline)
@@ -122,6 +127,15 @@ if pipeline == 'vdj':
     include: join("rules", "vdj.smk")
 if pipeline == 'multiome':
     include: join("rules", "multiome.smk")
+
+# Run these lightweight, whole-project bookkeeping rules inline in the
+# master Snakemake process rather than submitting each as its own sbatch
+# job: they're near-instant (a file copy, a small summary script), so on
+# Skyline's smaller queue the submission/scheduling overhead dwarfs the
+# actual work. Gated to Skyline (see group_jobs above) to leave Biowulf's
+# per-rule job granularity unchanged.
+if group_jobs and pipeline == 'gex':
+    localrules: summaryFiles, cellFilterSummary, sampleCleanup, copySeuratIntegrateSummaryReport
 
 # Final output files of the pipeline (fully definited within the pipeline smk files)
 rule all:
