@@ -1,7 +1,7 @@
 {
     "images": {
         "cite_base": "docker://skchronicles/chicyte:v0.1.0",
-        "signac_base": "docker://rroutsong/signac_analysis:0.0.2",
+        "signac_base": "docker://ghcr.io/openomics/cell-seek:signac_analysis-0.1.0",
         "cellsight_builder": "docker://rroutsong/cellsight_builder:latest",
         "r_base": "docker://ghcr.io/openomics/cell-seek:r-base-4.4.0",
         "ambient_rna": "docker://ghcr.io/openomics/cell-seek:ambient-rna-22.04",
