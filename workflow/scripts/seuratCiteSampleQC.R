@@ -212,10 +212,6 @@ thresh['pctCellsRemove'] <- length(cellsToRemove) / dim(seur)[2] * 100
 thresh['finalCellCount'] <- thresh[['initialCellCount']] - thresh[['numCellsRemove']]
 
 write.csv(thresh, 'cell_filter_info.csv', row.names=FALSE)
-if (thresh[['finalCellCount']] == 0) {
-  stop(sprintf("Sample '%s': QC flagged all %d of %d cells for removal; check the combined automatic and CSV thresholds in filter_diagnostics.csv.",
-               opt$sample, thresh[['numCellsRemove']], thresh[['initialCellCount']]), call.=FALSE)
-}
 
 ## ----Pre-Filter RNA Violin Plot-------
 doVlnPlot <- function(aspect, seur, thresh=c(), group='Sample') {
@@ -270,6 +266,13 @@ if (hashtag) {
   dev.off()
   
   figures$PreFilter_VlnPlot_HTO
+}
+
+if (thresh[['finalCellCount']] == 0) {
+  stop(sprintf(
+    "Sample '%s': QC flagged all %d of %d cells. Skipping UMAP. Check the saved violin plots and filter_diagnostics.csv.",
+    opt$sample, thresh[['numCellsRemove']], thresh[['initialCellCount']]
+  ), call.=FALSE)
 }
 
 ## ----Pre-Filter UMAP Plot-------
