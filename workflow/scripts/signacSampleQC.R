@@ -397,14 +397,27 @@ for (low in grep('_low$', names(thresh), value=TRUE)) {
 
 # Apply thresholds only after all manual overrides have been merged.
 cellsToRemove <- character()
+cells_flagged <- setNames(integer(length(thresh)), names(thresh))
 for (i in names(thresh)) {
   colname <- sub('_(high|low)$', '', i)
   if (endsWith(i, '_low')) {
-    cellsToRemove <- union(cellsToRemove, colnames(seur)[which(seur[[colname]] < thresh[[i]])])
+    flagged <- colnames(seur)[which(seur[[colname]] < thresh[[i]])]
   } else {
-    cellsToRemove <- union(cellsToRemove, colnames(seur)[which(seur[[colname]] > thresh[[i]])])
+    flagged <- colnames(seur)[which(seur[[colname]] > thresh[[i]])]
   }
+  cellsToRemove <- union(cellsToRemove, flagged)
+  cells_flagged[[i]] <- length(flagged)
 }
+
+filter_diagnostics <- data.frame(
+  criterion = names(thresh),
+  cutoff = unlist(thresh, use.names = FALSE),
+  source = unname(threshold_sources[names(thresh)]),
+  cells_flagged = unname(cells_flagged),
+  cells_passing = ncol(seur) - unname(cells_flagged)
+)
+write.csv(filter_diagnostics, file.path(opt$output, "filter_diagnostics.csv"), row.names=FALSE)
+
 thresh['numCellsRemove'] <- length(cellsToRemove)
 thresh['pctCellsRemove'] <- length(cellsToRemove) / ncol(seur) * 100
 thresh['Sample'] <- opt$sample
@@ -413,7 +426,7 @@ write.csv(as.data.frame(thresh), file.path(opt$output, "cell_filter_info.csv"), 
 
 ## ----Pre-Filter ATAC Violin Plot-------
 doVlnPlot <- function(aspect, seur, thresh) {
-  temp_plot <- VlnPlot(seur, group.by = 'Sample', features = aspect) +
+  temp_plot <- VlnPlot(seur, group.by = 'Sample', features = aspect, alpha = 0.2) +
     NoLegend()
   if (
     length(grep(paste0('^', aspect, '_low$'), names(thresh), ignore.case = T)) >
@@ -484,6 +497,12 @@ png(
 do.call("grid.arrange", c(plots, nrow = 1))
 dev.off()
 
+if (length(cellsToRemove) == ncol(seur)) {
+  stop(sprintf(
+    "Sample '%s': QC flagged all %d of %d cells. Skipping UMAP. Check the saved violin plots and filter_diagnostics.csv.",
+    opt$sample, length(cellsToRemove), ncol(seur)
+  ), call. = FALSE)
+}
 
 ## ----TSS Enrichment and Fragment Length Plots----
 png(
@@ -553,13 +572,7 @@ figures$PreFilter_UMAP_ATAC <- DimPlot(seur, reduction = 'umap', label = TRUE) +
   ggtitle("Pre-Filter UMAP") +
   theme(plot.title = element_text(hjust = 0.5))
 
-png(
-  file.path(opt$output, "PreFilter_UMAP_ATAC_Filter.png"),
-  width = 1800,
-  height = 1600,
-  res = 300
-)
-print(DimPlot(
+figures$PreFilter_UMAP_ATAC_Filter <- DimPlot(
   seur,
   reduction = 'umap',
   label = TRUE,
@@ -568,19 +581,18 @@ print(DimPlot(
   ggtitle("Pre-Filter UMAP - Filtered Cells") +
   theme(plot.title = element_text(hjust = 0.5)) +
   scale_color_manual(
-    labels = c("Kept Cells", "Filtered Cells"),
-    values = c("grey", "#DE2D26")
-  ))
-dev.off()
+    values = c("Unselected" = "grey", "Filtered Cells" = "#DE2D26"),
+    labels = c("Unselected" = "Kept Cells", "Filtered Cells" = "Filtered Cells")
+  )
 
-figures$PreFilter_UMAP_ATAC_Filter <- DimPlot(
-  seur,
-  reduction = 'umap',
-  label = TRUE,
-  cells.highlight = list("Filtered Cells" = cellsToRemove)
-) +
-  ggtitle("Pre-Filter UMAP - Filtered Cells") +
-  theme(plot.title = element_text(hjust = 0.5))
+png(
+  file.path(opt$output, "PreFilter_UMAP_ATAC_Filter.png"),
+  width = 1800,
+  height = 1600,
+  res = 300
+)
+print(figures$PreFilter_UMAP_ATAC_Filter)
+dev.off()
 
 ## ----Pre-Filter QC Feature Plots----
 png(
@@ -645,7 +657,11 @@ png(
 DepthCor(seur)
 dev.off()
 
-seur <- subset(seur, cells = cellsToRemove, invert = T)
+if (length(cellsToRemove) > 0) {
+  seur <- subset(seur, cells = setdiff(colnames(seur), cellsToRemove))
+} else {
+  message("No cells flagged for removal; skipping subset")
+}
 
 ## ----Post-Filter Feature Plot----
 plot1 <- FeatureScatter(
@@ -700,7 +716,8 @@ try({
       "TSS.enrichment",
       "nucleosome_signal"
     ),
-    ncol = 4
+    ncol = 4,
+    alpha = 0.2
   ))
   dev.off()
 
@@ -712,7 +729,8 @@ try({
       "TSS.enrichment",
       "nucleosome_signal"
     ),
-    ncol = 4
+    ncol = 4,
+    alpha = 0.2
   )
 })
 

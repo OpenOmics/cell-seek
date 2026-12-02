@@ -215,7 +215,7 @@ write.csv(thresh, 'cell_filter_info.csv', row.names=FALSE)
 
 ## ----Pre-Filter RNA Violin Plot-------
 doVlnPlot <- function(aspect, seur, thresh=c(), group='Sample') {
-  temp_plot <- VlnPlot(seur, group.by='Sample', features=aspect) + NoLegend()
+  temp_plot <- VlnPlot(seur, group.by='Sample', features=aspect, alpha=0.2) + NoLegend()
   if (length(grep(paste0('^', aspect, '_low$'), names(thresh), ignore.case=T)) > 0) {
     try(
       temp_plot <- temp_plot + geom_hline(yintercept=thresh[grep(paste0('^', aspect, '_low$'), names(thresh), ignore.case=T)][[1]], linetype="dashed")
@@ -330,7 +330,7 @@ png("PostFilter_VlnPlot_RNA.png", height=7, width=7, units='in', res=300)
 do.call("grid.arrange", c(plots, nrow=1))
 dev.off()
 
-figures$PostFilter_VlnPlot_RNA <- VlnPlot(seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mito"), ncol = 3)
+figures$PostFilter_VlnPlot_RNA <- VlnPlot(seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mito"), ncol = 3, alpha = 0.2)
 
 
 plots <- sapply(c("percent.rpl", "percent.rps"), function(x) doVlnPlot(aspect=x, seur=seur, group='Sample'))
@@ -348,7 +348,7 @@ if (adt) {
   #print(VlnPlot(seur, group.by='Sample', features=c("nFeature_ADT", "nCount_ADT"), ncol=2))
   dev.off()
 
-  figures$PostFilter_VlnPlot_ADT <- VlnPlot(seur, group.by='Sample', features=c("nFeature_ADT", "nCount_ADT"), ncol=2)
+  figures$PostFilter_VlnPlot_ADT <- VlnPlot(seur, group.by='Sample', features=c("nFeature_ADT", "nCount_ADT"), ncol=2, alpha=0.2)
 }
 
 ## ----Post-Filter HTO Violin Plot
@@ -359,7 +359,7 @@ if (hashtag) {
   #print(VlnPlot(seur, group.by='Sample', features=c("nFeature_HTO", "nCount_HTO"), ncol=2))
   dev.off()
   
-  figures$PostFilter_VlnPlot_HTO <- VlnPlot(seur, group.by='Sample', features=c("nFeature_HTO", "nCount_HTO"), ncol=2)
+  figures$PostFilter_VlnPlot_HTO <- VlnPlot(seur, group.by='Sample', features=c("nFeature_HTO", "nCount_HTO"), ncol=2, alpha=0.2)
 }
 
 ## ----Normalize HTO Data----

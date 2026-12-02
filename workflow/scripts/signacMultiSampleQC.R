@@ -541,6 +541,7 @@ defaultThreshold <- function(seur, sample_name) {
 }
 
 all_thresholds <- list()
+filter_diagnostics <- list()
 all_cellsToRemove <- character()
 if (!is.na(opt$filterfile)) thresholds <- read.csv(opt$filterfile)
 
@@ -600,15 +601,28 @@ for (sample in samples) {
 
   # Apply only final bounds to this sample's cells.
   cellsToRemove <- character()
+  cells_flagged <- setNames(integer(length(thresh)), names(thresh))
   for (i in names(thresh)) {
     colname <- sub('_(high|low)$', '', i)
     values <- seur[[colname]][sample_cells, ]
     if (endsWith(i, '_low')) {
-      cellsToRemove <- union(cellsToRemove, sample_cells[which(values < thresh[[i]])])
+      flagged <- sample_cells[which(values < thresh[[i]])]
     } else {
-      cellsToRemove <- union(cellsToRemove, sample_cells[which(values > thresh[[i]])])
+      flagged <- sample_cells[which(values > thresh[[i]])]
     }
+    cellsToRemove <- union(cellsToRemove, flagged)
+    cells_flagged[[i]] <- length(flagged)
   }
+
+  filter_diagnostics[[sample]] <- data.frame(
+    Sample = sample,
+    criterion = names(thresh),
+    cutoff = unlist(thresh, use.names = FALSE),
+    source = unname(threshold_sources[names(thresh)]),
+    cells_flagged = unname(cells_flagged),
+    cells_passing = length(sample_cells) - unname(cells_flagged)
+  )
+
   thresh['numCellsRemove'] <- length(cellsToRemove)
   thresh['pctCellsRemove'] <- length(cellsToRemove) / length(sample_cells) * 100
   thresh['Sample'] <- sample
@@ -619,17 +633,18 @@ for (sample in samples) {
 # Optional metadata bounds can differ between samples.
 thresh_df <- dplyr::bind_rows(lapply(all_thresholds, as.data.frame))
 write.csv(thresh_df, file.path(opt$output, "cell_filter_info.csv"), row.names=FALSE)
+write.csv(dplyr::bind_rows(filter_diagnostics), file.path(opt$output, "filter_diagnostics.csv"), row.names=FALSE)
 
 ## ----Pre-Filter ATAC Violin Plot-------
 doVlnPlot <- function(aspect, seur, thresh, sample_name) {
   seur_subset <- subset(seur, subset = Sample == sample_name)
   # Only use group.by if there are multiple samples
   if (length(unique(seur$Sample)) > 1) {
-    temp_plot <- VlnPlot(seur_subset, group.by = "Sample", features = aspect) +
+    temp_plot <- VlnPlot(seur_subset, group.by = "Sample", features = aspect, alpha = 0.2) +
       NoLegend() +
       ggtitle(sample_name)
   } else {
-    temp_plot <- VlnPlot(seur_subset, features = aspect) +
+    temp_plot <- VlnPlot(seur_subset, features = aspect, alpha = 0.2) +
       NoLegend() +
       ggtitle(sample_name)
   }
@@ -720,6 +735,13 @@ for (sample in samples) {
   dev.off()
 }
 
+if (length(all_cellsToRemove) == ncol(seur)) {
+  stop(sprintf(
+    "Cohort QC flagged all %d of %d cells. Skipping UMAP. Check the saved violin plots and filter_diagnostics.csv.",
+    length(all_cellsToRemove), ncol(seur)
+  ), call. = FALSE)
+}
+
 ## ----TSS Enrichment and Fragment Length Plots----
 for (sample in samples) {
   seur_subset <- subset(seur, subset = Sample == sample)
@@ -797,33 +819,7 @@ for (sample in samples) {
   kept_cells <- setdiff(sample_cells, filtered_cells)
   other_cells <- setdiff(colnames(seur), sample_cells)
 
-  png(
-    file.path(opt$output, paste0("PreFilter_UMAP_ATAC_Filter_", sample, ".png")),
-    width = 1800,
-    height = 1600,
-    res = 300
-  )
-  print(
-    DimPlot(
-      seur,
-      reduction = "umap",
-      label = TRUE,
-      cells.highlight = list(
-        "Filtered Cells" = filtered_cells,
-        "Kept Cells" = kept_cells,
-        "Other Samples" = other_cells
-      )
-    ) +
-      ggtitle(paste0("Pre-Filter UMAP - Filtered Cells - ", sample)) +
-      theme(plot.title = element_text(hjust = 0.5)) +
-      scale_color_manual(
-        labels = c("Other Samples", "Kept Cells", "Filtered Cells"),
-        values = c("grey90", "grey30", "#DE2D26")
-      )
-  )
-  dev.off()
-
-  figures[[paste0("PreFilter_UMAP_ATAC_Filter_", sample)]] <- DimPlot(
+  filter_plot <- DimPlot(
     seur,
     reduction = "umap",
     label = TRUE,
@@ -836,9 +832,19 @@ for (sample in samples) {
     ggtitle(paste0("Pre-Filter UMAP - Filtered Cells - ", sample)) +
     theme(plot.title = element_text(hjust = 0.5)) +
     scale_color_manual(
-      labels = c("Other Samples", "Kept Cells", "Filtered Cells"),
-      values = c("grey90", "grey30", "#DE2D26")
+      values = c("Other Samples" = "grey90", "Kept Cells" = "grey30", "Filtered Cells" = "#DE2D26")
     )
+
+  png(
+    file.path(opt$output, paste0("PreFilter_UMAP_ATAC_Filter_", sample, ".png")),
+    width = 1800,
+    height = 1600,
+    res = 300
+  )
+  print(filter_plot)
+  dev.off()
+
+  figures[[paste0("PreFilter_UMAP_ATAC_Filter_", sample)]] <- filter_plot
 }
 
 figures$PreFilter_UMAP_ATAC <- DimPlot(
@@ -917,8 +923,12 @@ png(
 DepthCor(seur)
 dev.off()
 
-cat(paste0("Filtering ", length(all_cellsToRemove), " cells...\n"))
-seur <- subset(seur, cells = all_cellsToRemove, invert = T)
+if (length(all_cellsToRemove) > 0) {
+  cat(paste0("Filtering ", length(all_cellsToRemove), " cells...\n"))
+  seur <- subset(seur, cells = setdiff(colnames(seur), all_cellsToRemove))
+} else {
+  message("No cells flagged for removal; skipping subset")
+}
 
 ## ----Post-Filter Feature Plot----
 for (sample in samples) {
@@ -1018,7 +1028,8 @@ for (sample in samples) {
         "TSS.enrichment",
         "nucleosome_signal"
       ),
-      ncol = 4
+      ncol = 4,
+      alpha = 0.2
     ))
   } else {
     print(VlnPlot(
@@ -1029,7 +1040,8 @@ for (sample in samples) {
         "TSS.enrichment",
         "nucleosome_signal"
       ),
-      ncol = 4
+      ncol = 4,
+      alpha = 0.2
     ))
   }
   dev.off()
@@ -1042,7 +1054,8 @@ for (sample in samples) {
       "TSS.enrichment",
       "nucleosome_signal"
     ),
-    ncol = 4
+    ncol = 4,
+    alpha = 0.2
   )
 
   plots <- sapply(c("pct_reads_in_peaks", "blacklist_ratio"), function(x) {
