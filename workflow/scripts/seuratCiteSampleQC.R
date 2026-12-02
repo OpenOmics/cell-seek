@@ -133,7 +133,7 @@ defaultThreshold <- function(seur) {
 thresh <- defaultThreshold(seur)
 threshold_sources <- setNames(rep('automatic 3 MAD calculation', length(thresh)), names(thresh))
 if (!is.na(opt$filterfile)){
-  thresholds <- read.csv(opt$filterfile)
+  thresholds <- read.csv(opt$filterfile, colClasses='character')
   index <- grep("Sample", colnames(thresholds), ignore.case=T)
   if (sum(thresholds[,index] == opt$sample) == 1) {
     thresh_orig <- thresholds[which(thresholds[,index] == opt$sample),]
@@ -199,6 +199,10 @@ thresh['pctCellsRemove'] <- length(cellsToRemove) / dim(seur)[2] * 100
 thresh['finalCellCount'] <- thresh[['initialCellCount']] - thresh[['numCellsRemove']]
 
 write.csv(thresh, 'cell_filter_info.csv', row.names=FALSE)
+if (thresh[['finalCellCount']] == 0) {
+  stop(sprintf("Sample '%s': QC flagged all %d of %d cells for removal; check the combined automatic and CSV thresholds.",
+               opt$sample, thresh[['numCellsRemove']], thresh[['initialCellCount']]), call.=FALSE)
+}
 
 ## ----Pre-Filter RNA Violin Plot-------
 doVlnPlot <- function(aspect, seur, thresh=c(), group='Sample') {
@@ -270,11 +274,14 @@ DimPlot(seur, reduction='umap', label = TRUE) + ggtitle("Pre-Filter UMAP") + the
 dev.off()
 
 png("PreFilter_UMAP_RNA_Filter.png", width=1800, height=1600, res = 300)
-DimPlot(seur, reduction='umap', label = FALSE, cells.highlight=list("Filtered Cells"=cellsToRemove)) + ggtitle("Pre-Filter UMAP - Filtered Cells") + theme(plot.title = element_text(hjust = 0.5)) + scale_color_manual(labels = c("Kept Cells", "Filtered Cells"), values = c("grey", "#DE2D26"))
+print(DimPlot(seur, reduction='umap', label=FALSE,
+              cells.highlight=list("Filtered Cells"=cellsToRemove)) +
+  scale_color_manual(values=c("Unselected"="grey", "Filtered Cells"="#DE2D26"),
+                     labels=c("Unselected"="Kept Cells", "Filtered Cells"="Filtered Cells")) +
+  ggtitle("Pre-Filter UMAP - Filtered Cells") + theme(plot.title = element_text(hjust = 0.5)))
 dev.off()
 
 figures$PreFilter_UMAP_RNA <- DimPlot(seur, reduction='umap', label = TRUE) + ggtitle("Pre-Filter UMAP") + theme(plot.title = element_text(hjust=0.5))
-figures$PreFilter_UMAP_RNA_Filter <- DimPlot(seur, reduction='umap', label = FALSE, cells.highlight=list("Filtered Cells"=cellsToRemove)) + ggtitle("Pre-Filter UMAP - Filtered Cells") + theme(plot.title = element_text(hjust = 0.5))
 
 
 ggsave("PreFilter_UMAP_nCount_RNA.png", FeaturePlot(seur, features='nCount_RNA') + ggtitle("Pre-Filter UMAP - nCount_RNA") + theme(plot.title = element_text(hjust=0.5)), width=6, height=5.3, dpi=300)
@@ -283,7 +290,11 @@ ggsave("PreFilter_UMAP_percent.mito.png", FeaturePlot(seur, features='percent.mi
 ggsave("PreFilter_UMAP_percent.rpl.png", FeaturePlot(seur, features='percent.rpl') + ggtitle("Pre-Filter UMAP - percent.rpl") + theme(plot.title = element_text(hjust=0.5)), width=6, height=5.3, dpi=300)
 ggsave("PreFilter_UMAP_percent.rps.png", FeaturePlot(seur, features='percent.rps') + ggtitle("Pre-Filter UMAP - percent.rps") + theme(plot.title = element_text(hjust=0.5)), width=6, height=5.3, dpi=300)
 
-seur <- subset(seur, cells = cellsToRemove, invert=T)
+if (length(cellsToRemove) > 0) {
+  seur <- subset(seur, cells = setdiff(colnames(seur), cellsToRemove))
+} else {
+  message("No cells flagged for removal; skipping subset")
+}
 
 ## ----Post-Filter Gene Plot----
 #Post-Filter Plots
