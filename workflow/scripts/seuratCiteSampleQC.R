@@ -185,14 +185,27 @@ for (low in grep('_low$', names(thresh), value=TRUE)) {
 
 # Apply thresholds only after all manual overrides have been merged.
 cellsToRemove <- character()
+cells_flagged <- setNames(integer(length(thresh)), names(thresh))
 for (i in names(thresh)) {
   colname <- sub('_(high|low)$', '', i)
   if (endsWith(i, '_low')) {
-    cellsToRemove <- union(cellsToRemove, colnames(seur)[which(seur[[colname]] < thresh[[i]])])
+    flagged <- colnames(seur)[which(seur[[colname]] < thresh[[i]])]
   } else {
-    cellsToRemove <- union(cellsToRemove, colnames(seur)[which(seur[[colname]] > thresh[[i]])])
+    flagged <- colnames(seur)[which(seur[[colname]] > thresh[[i]])]
   }
+  cellsToRemove <- union(cellsToRemove, flagged)
+  cells_flagged[[i]] <- length(flagged)
 }
+
+filter_diagnostics <- data.frame(
+  criterion = names(thresh),
+  cutoff = unlist(thresh, use.names = FALSE),
+  source = unname(threshold_sources[names(thresh)]),
+  cells_flagged = unname(cells_flagged),
+  cells_passing = ncol(seur) - unname(cells_flagged)
+)
+write.csv(filter_diagnostics, 'filter_diagnostics.csv', row.names=FALSE)
+
 thresh['initialCellCount'] <- dim(seur)[2]
 thresh['numCellsRemove'] <- length(cellsToRemove)
 thresh['pctCellsRemove'] <- length(cellsToRemove) / dim(seur)[2] * 100
@@ -200,7 +213,7 @@ thresh['finalCellCount'] <- thresh[['initialCellCount']] - thresh[['numCellsRemo
 
 write.csv(thresh, 'cell_filter_info.csv', row.names=FALSE)
 if (thresh[['finalCellCount']] == 0) {
-  stop(sprintf("Sample '%s': QC flagged all %d of %d cells for removal; check the combined automatic and CSV thresholds.",
+  stop(sprintf("Sample '%s': QC flagged all %d of %d cells for removal; check the combined automatic and CSV thresholds in filter_diagnostics.csv.",
                opt$sample, thresh[['numCellsRemove']], thresh[['initialCellCount']]), call.=FALSE)
 }
 
