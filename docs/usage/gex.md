@@ -314,9 +314,9 @@ Each of the following arguments are optional, and do not need to be provided.
 
 ---  
   `--group-jobs`
-> **Group per-sample QC and reporting jobs under Slurm.**
+> **Group per-sample QC and reporting jobs under Slurm and run selected rules in the controller.**
 >
-> Off by default. The [job grouping guide](run.md#group-jobs-in-gex) shows which rules share an allocation and which run in the controller. See [Run on Skyline](skyline.md) for a grouped dry-run and submission example.
+> Off by default. A `seuratQC` group shares a single node allocation. The `localrules` directive runs the rules listed in the [job grouping guide](run.md#group-jobs-in-gex) in the controller. Cell Ranger counts and `seuratIntegrate` keep separate Slurm jobs. See [Run on Skyline](skyline.md) for a grouped dry-run and submission example.
 
 ---
   `--job-name JOB_NAME`  

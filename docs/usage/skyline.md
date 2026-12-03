@@ -50,7 +50,7 @@ run_args=(
 ./cell-seek run "${run_args[@]}" --dry-run
 ```
 
-The dry run writes the run configuration and copies the workflow to the output directory. It previews pending jobs without submitting to Slurm. With grouping enabled, look for `group job seuratQC` and the sample-specific QC and report rules under it. For a multi-sample run, the integration report may also appear on its own under the same group name.
+The dry run writes the run configuration and copies the workflow to the output directory. It previews pending jobs without submitting to Slurm. With grouping enabled, look for `group job seuratQC` above each sample's QC and report rules. A pending integration report appears as its own `group job seuratQC` block. Counts appear as individual `rule count` entries, and the main integration job appears as `rule seuratIntegrate`. The `localrules` directive produces entries such as `localrule sampleCleanup` for work that runs on the controller node. [GEX job grouping and DAGs](run.md#group-jobs-in-gex)
 
 For the actual run, a matching image in `--sif-cache` avoids pulling that Cell Ranger image from the private GitHub Container Registry. If the image must be pulled, set `GITHUB_ACTOR` (or `GITHUB_USER`) and `GITHUB_TOKEN` with package-read access in your shell environment. `--singularity-cache` instead sets the user-owned runtime cache for registry layers. [cell-seek cache](cache.md)
 
@@ -69,8 +69,8 @@ The launcher uses the run's copy of `config/cluster.skyline.json` for child-job 
 | Default | 2 | `16g` | 4 hours | `all` |
 | Cell Ranger count | 16 | `200g` | 1 day | `all` |
 | Cell Ranger multi | 8 | `150g` | 2 days | `all` |
-| `seuratQC` group | 4 | `250g` | 1 day | `all` |
-| Seurat integration | 4 | `1000g` | 3 days | `all` |
+| `seuratQC` groups (sample QC and integration report) | 4 | `250g` | 1 day | `all` |
+| Seurat integration (`seuratIntegrate`) | 4 | `1000g` | 3 days | `all` |
 | CellBender inference | 4 | `64g` | 8 hours | `gpu` |
 
 These values are the repository defaults for the job types shown. Child-job CPU requests come from the cluster configuration. `--threads` controls the available cores for `--mode local`. Run GEX CellBender with `--mode slurm`, leave `--tmp-dir` and `--aggregate` unset, and check that your account can submit to `gpu`. Its CPU conversion stays with sample QC when grouping is enabled. [GEX options](gex.md#22-analysis-options)

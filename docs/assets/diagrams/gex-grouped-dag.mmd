@@ -6,34 +6,48 @@ config:
     curve: basis
     nodeSpacing: 24
     rankSpacing: 50
-    wrappingWidth: 155
+    wrappingWidth: 235
   themeVariables:
     background: "#ffffff"
     fontFamily: "Arial, Helvetica, sans-serif"
     fontSize: "15px"
-    primaryColor: "#f1f7fc"
-    primaryBorderColor: "#4272a0"
+    primaryColor: "#f4f6f8"
+    primaryBorderColor: "#657487"
     primaryTextColor: "#172b40"
     lineColor: "#4b6178"
     edgeLabelBackground: "#ffffff"
 ---
 flowchart TD
-    accTitle: Condensed GEX scheduler DAG
-    accDescr: Each sample has its own count job and CPU QC group, with an optional GPU job in between. Sample QC groups feed project-level jobs and local controller tasks.
+    accTitle: GEX scheduler DAG with controller-local rules highlighted
+    accDescr: A two-sample run with ambient correction and aggregation off. Teal marks rules sent to the controller by the localrules directive. Amber marks separate Cell Ranger count jobs, and purple marks the integration report group. Sample QC groups are gray and each lists its member rules.
 
+    subgraph jobLegend["Job color legend"]
+        direction LR
+        keyCount["Counts · Cell Ranger"] ~~~ keyLocal["localrules · controller"]
+        keyLocal ~~~ keyReport["Integration · report group"]
+        keyReport ~~~ keyOther["Other jobs and input"]
+    end
+
+    jobLegend ~~~ reads
     reads["Paired FASTQs"] --> countA["Count · sample A"]
     reads --> countB["Count · sample B"]
-    countA -->|default or SoupX| qcA["CPU QC group · sample A"]
-    countB -->|default or SoupX| qcB["CPU QC group · sample B"]
-    countA -->|CellBender| gpuA["GPU inference · sample A"]
-    countB -->|CellBender| gpuB["GPU inference · sample B"]
-    gpuA --> qcA
-    gpuB --> qcB
-    countA & countB --> counts["Cell Ranger summaries and cleanup · controller"]
-    countA & countB -.-> aggregate["Optional Cell Ranger aggregation"]
-    qcA & qcB --> filters["Cell filter summary · controller"]
-    qcA & qcB --> summary["Project QC summary and copy · two jobs"]
+    countA --> qcA["seuratQC group · sample A<br/>seuratQC<br/>seuratQCReport<br/>copySeuratQCReport"]
+    countB --> qcB["seuratQC group · sample B<br/>seuratQC<br/>seuratQCReport<br/>copySeuratQCReport"]
+    countA --> cleanA["Sample A cleanup<br/>controller"]
+    countB --> cleanB["Sample B cleanup<br/>controller"]
+    countA & countB --> countSummary["Cell Ranger summaries<br/>controller"]
+    qcA & qcB --> filters["Cell filter summary<br/>controller"]
+    qcA & qcB --> summary["Project QC summary"]
     filters --> summary
-    qcA & qcB --> integration["Seurat integration · separate job"]
-    integration --> report["Integration report · single-rule group"]
-    report --> copy["Copy integration report · controller"]
+    summary --> summaryCopy["Copy project QC summary"]
+    qcA & qcB --> integration["Seurat integration"]
+    integration --> report["seuratQC group · project<br/>seuratIntegrateSummaryReport"]
+    report --> copy["Copy integration report<br/>controller"]
+
+    classDef countJob fill:#fff1d9,stroke:#9c5a17,stroke-width:2px,color:#69370e
+    classDef localRule fill:#d9f5ec,stroke:#127363,stroke-width:2px,color:#10483e
+    classDef integrationReport fill:#f0e8ff,stroke:#7047a5,stroke-width:2px,color:#45276a
+    class countA,countB,keyCount countJob
+    class cleanA,cleanB,countSummary,filters,copy,keyLocal localRule
+    class report,keyReport integrationReport
+    style jobLegend fill:#fff,stroke:#cbd5e1,color:#172b40
