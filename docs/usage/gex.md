@@ -13,10 +13,27 @@ The GEX pipeline should be used when only single cell RNA (scRNA) gene expressio
 
 A basic guideline of which pipeline should be used for different modalities can be found in the [synopsis section of the <code><b>run</b></code> documentation.](run.md#21-pipelines)
 
+### Workflow DAG { #workflow-dag }
+
+This representative GEX DAG follows inputs through per-sample processing and project-level deliverables. The per-sample rules repeat for each sample. Optional paths are shown together so you can see where each enters the workflow. [See how Snakemake submits the grouped jobs](run.md#group-jobs-in-gex).
+
+[![Full GEX rule DAG from FASTQs or Cell Ranger outputs through sample QC, aggregation, reports, and integration](../assets/diagrams/gex-full-dag.svg)](../assets/diagrams/gex-full-dag.svg)
+
+- **Inputs.** FASTQs trigger `count`. Imported Cell Ranger directories supply the required `outs/` files. Seurat QC always waits for the sample's Cell Ranger web summary and additionally waits for the corrected matrix when an ambient correction method is selected.
+- **Optional branches.** Choose one of the default Cell Ranger matrix, SoupX, or CellBender. Cell Ranger aggregation requires at least two samples and a supplied `--aggregate` value. Leave `--aggregate` unset with SoupX or CellBender.
+- **Outputs.** Sample QC objects and reports, Cell Ranger summaries, and `Project_Cell_Filters.csv` are produced for single- and multi-sample projects. With at least two samples, the workflow also produces the combined QC report, integrated Seurat object, and integration overview. The workflow's `all` target collects the requested outputs and completion markers.
+
+After a [dry run](run.md#3-choose-an-execution-mode), you can render the rule instances for your own inputs and options. Run this from the initialized output directory with Snakemake and Graphviz available. [Snakemake CLI graph options](https://snakemake.readthedocs.io/en/v7.25.3/executing/cli.html)
+
+```bash
+snakemake --snakefile workflow/Snakefile --configfile config.json --cores 1 --dag |
+  dot -Tsvg > gex-dag.svg
+```
+
 ## 2. Synopsis
 ```text
 $ cell-seek run [--help] \
-      [--dry-run] [--job-name JOB_NAME] [--mode {slurm,local}] \
+      [--dry-run] [--job-name JOB_NAME] [--mode {slurm,local}] [--group-jobs] \
       [--sif-cache SIF_CACHE] [--singularity-cache SINGULARITY_CACHE] \
       [--silent] [--threads THREADS] [--tmp-dir TMP_DIR] \
       [--aggregate {mapped, none}] [--exclude-introns] \
@@ -116,9 +133,9 @@ Each of the following arguments are optional, and do not need to be provided.
 >
 > Use `soupx` or `cellbender` to correct ambient RNA in each sample before Seurat QC and integration. The default, `none`, uses the original Cell Ranger counts. This option is available for GEX only. Omit `--aggregate` when using either correction method (including `--aggregate none`), keep independent captures as separate samples, and use a fresh output directory when changing methods.
 >
-> SoupX requires version-3 raw and filtered Gene Expression matrices and Cell Ranger graph clusters. Install SoupX and DropletUtils for the configured R/4.4.0 module; for `--mode local`, load this module before running. Corrected matrices and diagnostics are saved under `soupx/<sample>/`. Failed automatic estimation stops the workflow.
+> SoupX requires version-3 raw and filtered Gene Expression matrices and Cell Ranger graph clusters. The rule uses the workflow's R container. Corrected matrices and diagnostics are saved under `soupx/<sample>/`. Failed automatic estimation stops the workflow.
 >
-> CellBender requires FASTQs or a Cell Ranger sample directory with `outs/raw_feature_bc_matrix.h5`. It uses `cellbender/0.3.0` and DropletUtils in the configured R environment, with fixed settings `--cuda --fpr 0.01`. Training settings are controlled by the optional `--cellbender-settings` argument below. CellBender integration is supported only on Biowulf using Slurm. Use `--mode slurm` and **omit `--tmp-dir`** to use the required default `/lscratch` configuration. 
+> CellBender requires FASTQs or a Cell Ranger sample directory with `outs/raw_feature_bc_matrix.h5`. Inference and R matrix conversion use separate containers. Training settings are controlled by the optional `--cellbender-settings` argument below. On Biowulf or [Skyline](skyline.md), use `--mode slurm` and **omit `--tmp-dir`** to use the cluster's default scratch configuration. In local mode, an NVIDIA GPU must already be visible in the allocation.
 >
 > Downstream analysis uses CellBender's cell calls and matrix at `cellbender/<sample>/filtered_feature_bc_matrix/`, with diagnostics and logs alongside. Successful conversion deletes all generated H5 files **including the filtered H5**, checkpoints, and inference intermediates. Allow disk space before cleanup; recreating a deleted matrix requires inference again.
 >
@@ -291,11 +308,17 @@ Each of the following arguments are optional, and do not need to be provided.
 > The slurm execution method will submit jobs to the [SLURM workload manager](https://slurm.schedmd.com/). It is recommended running cell-seek in this mode as execution will be significantly faster in a distributed environment. This is the default mode of execution.
 >
 > ***local***  
-> Local executions will run serially on compute instance. This is useful for testing, debugging, or when a users does not have access to a high performance computing environment. If this option is not provided, it will default to a local execution mode.
+> Local execution runs within the current compute allocation, with `--threads` setting the available cores. Omit `--mode` to use Slurm.
 >
 > ***Example:*** `--mode slurm`
 
 ---  
+  `--group-jobs`
+> **Group per-sample QC and reporting jobs under Slurm.**
+>
+> Off by default. The [job grouping guide](run.md#group-jobs-in-gex) shows which rules share an allocation and which run in the controller. See [Run on Skyline](skyline.md) for a grouped dry-run and submission example.
+
+---
   `--job-name JOB_NAME`  
 > **Set the name of the pipeline's master job.**  
 > *type: string*
@@ -336,12 +359,11 @@ Each of the following arguments are optional, and do not need to be provided.
 
 
 ---  
-  `--tmp-dir TMP_DIR`   
-> **Max number of threads for each process.**  
-> *type: path*  
-> *default: `/lscratch/$SLURM_JOBID`*
+  `--tmp-dir TMP_DIR`
+> **Temporary working directory.**
+> *type: path*
 >
-> Path on the file system for writing temporary output files. By default, the temporary directory is set to '/lscratch/$SLURM_JOBID' for backwards compatibility with the NIH's Biowulf cluster; however, if you are running the pipeline on another cluster, this option will need to be specified. Ideally, this path should point to a dedicated location on the filesystem for writing tmp files. On many systems, this location is set to somewhere in /scratch. If you need to inject a variable into this string that should NOT be expanded, please quote this options value in single quotes.
+> On a Skyline interactive node, the default is `$TMPDIR` and resolves on each job's node. Elsewhere the default is `/lscratch/$SLURM_JOBID/`. For another filesystem, pick a writable path available to the jobs. Single-quote a value containing a shell variable when you want it expanded during job execution. When running CellBender with Slurm, omit this option.
 >
 > ***Example:*** `--tmp-dir /scratch/$USER/`
 

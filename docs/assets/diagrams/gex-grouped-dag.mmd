@@ -1,0 +1,39 @@
+---
+config:
+  theme: base
+  htmlLabels: false
+  flowchart:
+    curve: basis
+    nodeSpacing: 24
+    rankSpacing: 50
+    wrappingWidth: 155
+  themeVariables:
+    background: "#ffffff"
+    fontFamily: "Arial, Helvetica, sans-serif"
+    fontSize: "15px"
+    primaryColor: "#f1f7fc"
+    primaryBorderColor: "#4272a0"
+    primaryTextColor: "#172b40"
+    lineColor: "#4b6178"
+    edgeLabelBackground: "#ffffff"
+---
+flowchart TD
+    accTitle: Condensed GEX scheduler DAG
+    accDescr: Each sample has its own count job and CPU QC group, with an optional GPU job in between. Sample QC groups feed project-level jobs and local controller tasks.
+
+    reads["Paired FASTQs"] --> countA["Count · sample A"]
+    reads --> countB["Count · sample B"]
+    countA -->|default or SoupX| qcA["CPU QC group · sample A"]
+    countB -->|default or SoupX| qcB["CPU QC group · sample B"]
+    countA -->|CellBender| gpuA["GPU inference · sample A"]
+    countB -->|CellBender| gpuB["GPU inference · sample B"]
+    gpuA --> qcA
+    gpuB --> qcB
+    countA & countB --> counts["Cell Ranger summaries and cleanup · controller"]
+    countA & countB -.-> aggregate["Optional Cell Ranger aggregation"]
+    qcA & qcB --> filters["Cell filter summary · controller"]
+    qcA & qcB --> summary["Project QC summary and copy · two jobs"]
+    filters --> summary
+    qcA & qcB --> integration["Seurat integration · separate job"]
+    integration --> report["Integration report · single-rule group"]
+    report --> copy["Copy integration report · controller"]
