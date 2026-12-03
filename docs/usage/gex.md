@@ -469,11 +469,13 @@ sample2,500,6000,5
 sample4,500,6000,
 ```
 
-Based on this file, custom filters will only be applied to samples sample1, sample2, and sample4. These samples will have the following filters applied to only keep cells meeting the following criteria:
+The CSV overrides individual automatic cutoffs. Cells must meet the listed cutoffs and any remaining automatic criteria.
 
-- sample1:  nFeature_RNA > 500 and nFeature_RNA < 6000 and percent.mito < 15
-- sample2:  nFeature_RNA > 500 and nFeature_RNA < 6000 and percent.mito < 5
-- sample4:  nFeature_RNA > 500 and nFeature_RNA < 6000
+- For `sample1`, keep cells with `500 <= nFeature_RNA <= 6000` and `percent.mito <= 15`.
+- For `sample2`, keep cells with `500 <= nFeature_RNA <= 6000` and `percent.mito <= 5`.
+- For `sample4`, keep cells with `500 <= nFeature_RNA <= 6000`. The blank mitochondrial entry uses the automatic upper cutoff.
+
+Automatic UMI count cutoffs still apply to all three samples. Unlisted samples use all automatic cutoffs. A CSV with just `Sample` and `percent.mito_high` overrides only the mitochondrial upper cutoff for the listed samples.
 
 
 ```bash

@@ -109,10 +109,8 @@ dev.off()
 
 
 ## ----Cell Quality Thresholds - Default----
-thresh <- list()
 defaultThreshold <- function(seur) {
   thresh <- list()
-  thresh['nFeature_RNA_low'] <- expm1(median(log1p(seur$nFeature_RNA)) - 3*mad(log1p(seur$nFeature_RNA))) %>% round
   thresh['nFeature_RNA_low'] <- expm1(median(log1p(seur$nFeature_RNA)) - 3*mad(log1p(seur$nFeature_RNA))) %>% round
   thresh['nFeature_RNA_high'] <- expm1(median(log1p(seur$nFeature_RNA)) + 3*mad(log1p(seur$nFeature_RNA))) %>% round
   thresh['nCount_RNA_low'] <- expm1(median(log1p(seur$nCount_RNA)) - 3*mad(log1p(seur$nCount_RNA))) %>% round
@@ -127,73 +125,97 @@ defaultThreshold <- function(seur) {
   }
   if (hashtag) {
     thresh['nCount_HTO_high'] <- expm1(median(log1p(seur$nCount_HTO)) + 3*mad(log1p(seur$nCount_HTO))) %>% round
-  } 
-  
-  cellsToRemove <- colnames(seur)[which(seur$nFeature_RNA < thresh['nFeature_RNA_low'] | seur$nFeature_RNA > thresh['nFeature_RNA_high'])]
-  cellsToRemove <- union(cellsToRemove, colnames(seur)[which(seur$nCount_RNA < thresh['nCount_RNA_low'] | seur$nCount_RNA > thresh['nCount_RNA_high'])])
-  cellsToRemove <- union(cellsToRemove,  colnames(seur)[which(seur$percent.mito > thresh['percent.mito_high'])])
-  
-#  cellsToRemove <- union(cellsToRemove, colnames(seur)[which(seur$nFeature_ADT < thresh['nFeature_ADT_low'] | seur$nFeature_ADT > thresh['nFeature_ADT_high'])])
-  if (adt) {
-    cellsToRemove <- union(cellsToRemove, colnames(seur)[which(seur$nCount_ADT < thresh['nCount_ADT_low'] | seur$nCount_ADT > thresh['nCount_ADT_high'])])
   }
 
-  if (hashtag) {
-    cellsToRemove <- union(cellsToRemove, colnames(seur)[which(seur$nCount_HTO > thresh['nCount_HTO_high'])])
-  }
-  
-  thresh['initialCellCount'] <- dim(seur)[2]
-  thresh['numCellsRemove'] <- length(cellsToRemove)
-  thresh['pctCellsRemove'] <- length(cellsToRemove) / dim(seur)[2] * 100
-  thresh['finalCellCount'] <- thresh[['initialCellCount']] - thresh[['numCellsRemove']]
-  return(list(threshold=thresh, filter=cellsToRemove))
+  return(thresh)
 }
 
+thresh <- defaultThreshold(seur)
+threshold_sources <- setNames(rep('automatic 3 MAD calculation', length(thresh)), names(thresh))
 if (!is.na(opt$filterfile)){
-  thresholds <- read.csv(opt$filterfile)
+  thresholds <- read.csv(opt$filterfile, colClasses='character')
   index <- grep("Sample", colnames(thresholds), ignore.case=T)
   if (sum(thresholds[,index] == opt$sample) == 1) {
     thresh_orig <- thresholds[which(thresholds[,index] == opt$sample),]
     thresh_orig[index] <- NULL
-    
-    thresh <- list()
-    cellsToRemove <- character()
-    for (i in colnames(thresh_orig)) {
-      try({
-        if (length(grep('_high$', i, ignore.case=T, value=T)) > 0 | length(grep('_low$', i, ignore.case=T, value=T)) > 0) {
-          colname <- (i %>% strsplit(split='_'))[[1]] %>% head(n=-1) %>% paste(collapse='_')
-          direction <- (i %>% strsplit(split='_'))[[1]] %>% tail(n=1) %>% str_to_lower
-          if(direction == "low") {
-            cellsToRemove <- union(cellsToRemove, colnames(seur)[which(seur[[colname]] < thresh_orig[[i]])])
-            thresh[i] <- thresh_orig[[i]]
-          }
-          if (direction == "high") {
-            cellsToRemove <- union(cellsToRemove, colnames(seur)[which(seur[[colname]] > thresh_orig[[i]])])
-            thresh[i] <- thresh_orig[[i]]
-          }
-        }
-      })
+
+    threshold_columns <- grep(
+      '_(high|low)$', names(thresh_orig),
+      ignore.case=TRUE, value=TRUE
+    )
+
+    for (column in threshold_columns) {
+      value <- thresh_orig[[column]]
+      if (is.na(value) || trimws(as.character(value)) == "") next
+
+      value <- suppressWarnings(as.numeric(as.character(value)))
+      if (is.na(value)) {
+        stop(sprintf("Sample '%s': threshold '%s' must be numeric.",
+                     opt$sample, column))
+      }
+
+      metric <- sub('_(high|low)$', '', column, ignore.case=TRUE)
+      direction <- tolower(sub('.*_', '', column))
+      threshold_name <- paste(metric, direction, sep='_')
+      thresh[[threshold_name]] <- value
+      threshold_sources[[threshold_name]] <- sprintf("CSV '%s', column '%s'", opt$filterfile, column)
     }
-    thresh['initialCellCount'] <- dim(seur)[2]
-    thresh['numCellsRemove'] <- length(cellsToRemove)
-    thresh['pctCellsRemove'] <- length(cellsToRemove) / dim(seur)[2] * 100
-    thresh['finalCellCount'] <- thresh[['initialCellCount']] - thresh[['numCellsRemove']]
-  } else {
-    result <- defaultThreshold(seur)
-    thresh <- result$threshold
-    cellsToRemove <- result$filter
   }
-} else {
-  result <- defaultThreshold(seur)
-  thresh <- result$threshold
-  cellsToRemove <- result$filter
 }
+
+# Validate the final bounds after applying all manual overrides.
+for (low in grep('_low$', names(thresh), value=TRUE)) {
+  high <- sub('_low$', '_high', low)
+  if (!(high %in% names(thresh))) next
+
+  if (!isTRUE(thresh[[high]] > thresh[[low]])) {
+    stop(
+      paste(
+        paste("Sample:", opt$sample),
+        paste(high, "=", thresh[[high]], "from", threshold_sources[[high]]),
+        paste(low, "=", thresh[[low]], "from", threshold_sources[[low]]),
+        "The high cutoff must be greater than the low cutoff.",
+        "Provide or update --filter with corrected bounds.",
+        sep = "\n"
+      ),
+      call. = FALSE
+    )
+  }
+}
+
+# Apply thresholds only after all manual overrides have been merged.
+cellsToRemove <- character()
+cells_flagged <- setNames(integer(length(thresh)), names(thresh))
+for (i in names(thresh)) {
+  colname <- sub('_(high|low)$', '', i)
+  if (endsWith(i, '_low')) {
+    flagged <- colnames(seur)[which(seur[[colname]] < thresh[[i]])]
+  } else {
+    flagged <- colnames(seur)[which(seur[[colname]] > thresh[[i]])]
+  }
+  cellsToRemove <- union(cellsToRemove, flagged)
+  cells_flagged[[i]] <- length(flagged)
+}
+
+filter_diagnostics <- data.frame(
+  criterion = names(thresh),
+  cutoff = unlist(thresh, use.names = FALSE),
+  source = unname(threshold_sources[names(thresh)]),
+  cells_flagged = unname(cells_flagged),
+  cells_passing = ncol(seur) - unname(cells_flagged)
+)
+write.csv(filter_diagnostics, 'filter_diagnostics.csv', row.names=FALSE)
+
+thresh['initialCellCount'] <- dim(seur)[2]
+thresh['numCellsRemove'] <- length(cellsToRemove)
+thresh['pctCellsRemove'] <- length(cellsToRemove) / dim(seur)[2] * 100
+thresh['finalCellCount'] <- thresh[['initialCellCount']] - thresh[['numCellsRemove']]
 
 write.csv(thresh, 'cell_filter_info.csv', row.names=FALSE)
 
 ## ----Pre-Filter RNA Violin Plot-------
 doVlnPlot <- function(aspect, seur, thresh=c(), group='Sample') {
-  temp_plot <- VlnPlot(seur, group.by='Sample', features=aspect) + NoLegend()
+  temp_plot <- VlnPlot(seur, group.by='Sample', features=aspect, alpha=0.2) + NoLegend()
   if (length(grep(paste0('^', aspect, '_low$'), names(thresh), ignore.case=T)) > 0) {
     try(
       temp_plot <- temp_plot + geom_hline(yintercept=thresh[grep(paste0('^', aspect, '_low$'), names(thresh), ignore.case=T)][[1]], linetype="dashed")
@@ -246,6 +268,13 @@ if (hashtag) {
   figures$PreFilter_VlnPlot_HTO
 }
 
+if (thresh[['finalCellCount']] == 0) {
+  stop(sprintf(
+    "Sample '%s': QC flagged all %d of %d cells. Skipping UMAP. Check the saved violin plots and filter_diagnostics.csv.",
+    opt$sample, thresh[['numCellsRemove']], thresh[['initialCellCount']]
+  ), call.=FALSE)
+}
+
 ## ----Pre-Filter UMAP Plot-------
 seur <- NormalizeData(seur, normalization.method = "LogNormalize", scale.factor = 10000)
 seur <- FindVariableFeatures(seur, selection.method = "vst", nfeatures = 2000)
@@ -261,11 +290,14 @@ DimPlot(seur, reduction='umap', label = TRUE) + ggtitle("Pre-Filter UMAP") + the
 dev.off()
 
 png("PreFilter_UMAP_RNA_Filter.png", width=1800, height=1600, res = 300)
-DimPlot(seur, reduction='umap', label = FALSE, cells.highlight=list("Filtered Cells"=cellsToRemove)) + ggtitle("Pre-Filter UMAP - Filtered Cells") + theme(plot.title = element_text(hjust = 0.5)) + scale_color_manual(labels = c("Kept Cells", "Filtered Cells"), values = c("grey", "#DE2D26"))
+print(DimPlot(seur, reduction='umap', label=FALSE,
+              cells.highlight=list("Filtered Cells"=cellsToRemove)) +
+  scale_color_manual(values=c("Unselected"="grey", "Filtered Cells"="#DE2D26"),
+                     labels=c("Unselected"="Kept Cells", "Filtered Cells"="Filtered Cells")) +
+  ggtitle("Pre-Filter UMAP - Filtered Cells") + theme(plot.title = element_text(hjust = 0.5)))
 dev.off()
 
 figures$PreFilter_UMAP_RNA <- DimPlot(seur, reduction='umap', label = TRUE) + ggtitle("Pre-Filter UMAP") + theme(plot.title = element_text(hjust=0.5))
-figures$PreFilter_UMAP_RNA_Filter <- DimPlot(seur, reduction='umap', label = FALSE, cells.highlight=list("Filtered Cells"=cellsToRemove)) + ggtitle("Pre-Filter UMAP - Filtered Cells") + theme(plot.title = element_text(hjust = 0.5))
 
 
 ggsave("PreFilter_UMAP_nCount_RNA.png", FeaturePlot(seur, features='nCount_RNA') + ggtitle("Pre-Filter UMAP - nCount_RNA") + theme(plot.title = element_text(hjust=0.5)), width=6, height=5.3, dpi=300)
@@ -274,7 +306,11 @@ ggsave("PreFilter_UMAP_percent.mito.png", FeaturePlot(seur, features='percent.mi
 ggsave("PreFilter_UMAP_percent.rpl.png", FeaturePlot(seur, features='percent.rpl') + ggtitle("Pre-Filter UMAP - percent.rpl") + theme(plot.title = element_text(hjust=0.5)), width=6, height=5.3, dpi=300)
 ggsave("PreFilter_UMAP_percent.rps.png", FeaturePlot(seur, features='percent.rps') + ggtitle("Pre-Filter UMAP - percent.rps") + theme(plot.title = element_text(hjust=0.5)), width=6, height=5.3, dpi=300)
 
-seur <- subset(seur, cells = cellsToRemove, invert=T)
+if (length(cellsToRemove) > 0) {
+  seur <- subset(seur, cells = setdiff(colnames(seur), cellsToRemove))
+} else {
+  message("No cells flagged for removal; skipping subset")
+}
 
 ## ----Post-Filter Gene Plot----
 #Post-Filter Plots
@@ -294,7 +330,7 @@ png("PostFilter_VlnPlot_RNA.png", height=7, width=7, units='in', res=300)
 do.call("grid.arrange", c(plots, nrow=1))
 dev.off()
 
-figures$PostFilter_VlnPlot_RNA <- VlnPlot(seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mito"), ncol = 3)
+figures$PostFilter_VlnPlot_RNA <- VlnPlot(seur, features = c("nFeature_RNA", "nCount_RNA", "percent.mito"), ncol = 3, alpha = 0.2)
 
 
 plots <- sapply(c("percent.rpl", "percent.rps"), function(x) doVlnPlot(aspect=x, seur=seur, group='Sample'))
@@ -312,7 +348,7 @@ if (adt) {
   #print(VlnPlot(seur, group.by='Sample', features=c("nFeature_ADT", "nCount_ADT"), ncol=2))
   dev.off()
 
-  figures$PostFilter_VlnPlot_ADT <- VlnPlot(seur, group.by='Sample', features=c("nFeature_ADT", "nCount_ADT"), ncol=2)
+  figures$PostFilter_VlnPlot_ADT <- VlnPlot(seur, group.by='Sample', features=c("nFeature_ADT", "nCount_ADT"), ncol=2, alpha=0.2)
 }
 
 ## ----Post-Filter HTO Violin Plot
@@ -323,7 +359,7 @@ if (hashtag) {
   #print(VlnPlot(seur, group.by='Sample', features=c("nFeature_HTO", "nCount_HTO"), ncol=2))
   dev.off()
   
-  figures$PostFilter_VlnPlot_HTO <- VlnPlot(seur, group.by='Sample', features=c("nFeature_HTO", "nCount_HTO"), ncol=2)
+  figures$PostFilter_VlnPlot_HTO <- VlnPlot(seur, group.by='Sample', features=c("nFeature_HTO", "nCount_HTO"), ncol=2, alpha=0.2)
 }
 
 ## ----Normalize HTO Data----
