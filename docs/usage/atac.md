@@ -481,9 +481,26 @@ module load singularity snakemake
                   --mode slurm
 ```
 
-### 3.5 Four samples with one QC CSV
+### 3.5 Run with Custom Filters
 
-This illustrative command runs four individual analyses and one cohort analysis. Replace `/path/to/...` with actual paths. Provide the sample folders containing `outs/`, not `outs/` itself. Run on a Biowulf compute allocation with the required modules loaded, using a fresh output directory.
+Use `--filter` to apply one `filter.csv` to both individual and cohort QC. In this example, the `Sample` values match the input directory names.
+
+```csv
+Sample,TSS.enrichment_low,nucleosome_signal_high,pct_reads_in_peaks_low
+A_rep1,2,,
+A_rep2,,4,
+B_rep1,,,15
+```
+
+Each number in this example overrides one automatic cutoff.
+
+- For `A_rep1`, keep cells with `TSS.enrichment >= 2`.
+- For `A_rep2`, keep cells with `nucleosome_signal <= 4`.
+- For `B_rep1`, keep cells with `pct_reads_in_peaks >= 15` (at least 15%).
+
+All other cutoffs stay automatic, including every cutoff for `B_rep2`, which is absent from the CSV.
+
+The command below uses four existing Cell Ranger ATAC sample directories, each containing `outs/`. Replace the placeholder paths with your own and use a fresh output directory. Run on a compute node with the required modules loaded.
 
 ```bash
 ./cell-seek run \
