@@ -311,6 +311,9 @@ rule soupx:
         plot = join(workpath, "soupx", "{sample}", "soupx_estimation.pdf")
     log:
         join(workpath, "soupx", "{sample}.log")
+    # Chained into the "seuratQC" group (see rule seuratQC) so the whole
+    # per-sample post-count chain submits as a single sbatch job.
+    group: "seuratQC" if group_jobs else None
     params:
         rname = "soupx",
         script = join("workflow", "scripts", "soupx.R"),
@@ -363,6 +366,11 @@ if ambient_rna_method == "cellbender":
             features = join(workpath, "cellbender", "{sample}", "filtered_feature_bc_matrix", "features.tsv.gz"),
             summary = join(workpath, "cellbender", "{sample}", "conversion.json"),
             diagnostics = directory(join(workpath, "cellbender", "{sample}", "diagnostics"))
+        # Deliberately not grouped with "cellbender" above: that rule needs
+        # a GPU allocation, while this one and everything downstream of it
+        # are CPU-only. Chained into the "seuratQC" group instead so the
+        # rest of the per-sample post-count chain submits as a single job.
+        group: "seuratQC" if group_jobs else None
         params:
             rname = "cellbenderMatrix",
             script = join("workflow", "scripts", "cellbender_to_matrix.R"),
@@ -389,6 +397,15 @@ rule seuratQC:
         cell_filter = join(workpath, "seurat", "{sample}", "cell_filter_info.csv")
     log:
         join("seurat", "{sample}", "seurat.log")
+    # Groups this rule together with its per-sample upstream (soupx or
+    # cellbenderMatrix, when enabled) and downstream (seuratQCReport,
+    # copySeuratQCReport) rules into one sbatch submission per sample,
+    # sized using this rule's cluster-config entry (the heaviest in the
+    # chain). This is the main lever for cutting down the number of
+    # concurrently-queued jobs on smaller clusters (e.g. Skyline), where a
+    # large per-sample job count can dominate the queue. See
+    # https://snakemake.readthedocs.io/en/v7.32.3/executing/grouping.html
+    group: "seuratQC" if group_jobs else None
     params:
         rname = "seuratQC",
         sample = "{sample}",
@@ -417,6 +434,7 @@ rule seuratQCReport:
         cell_filter = rules.seuratQC.output.cell_filter
     output:
         report = join(workpath, "seurat", "{sample}", "{sample}_QC_Report.html")
+    group: "seuratQC" if group_jobs else None
     params:
         rname = "seuratQCReport",
         sample = "{sample}",
@@ -441,6 +459,7 @@ rule copySeuratQCReport:
     report = rules.seuratQCReport.output.report
   output:
     report = join(workpath, "finalreport", "seurat", "{sample}_QC_Report.html")
+  group: "seuratQC" if group_jobs else None
   params:
     rname = "copySeuratQCReport"
   shell:
@@ -498,6 +517,10 @@ rule sampleCleanup:
         html = join(workpath, "{sample}", "outs", "web_summary.html")
     output:
         cleanup = touch(join(workpath, "cleanup", "{sample}.samplecleanup"))
+    # Runs inline in the master Snakemake process when --group-jobs is set
+    # instead of its own sbatch job (see the "localrules:" directive in
+    # the Snakefile) -- it's a near-instant cleanup step that would
+    # otherwise cost its own queue slot for no benefit.
     params:
         rname = "sampleCleanup",
         cr_temp = join(workpath, "{sample}", "SC_RNA_COUNTER_CS")
@@ -543,6 +566,12 @@ rule seuratIntegrateSummaryReport:
         rds = join(workpath, "seurat", "integrate", "integrated_sct.rds")
     output:
         report = join(workpath, "seurat", "integrate", "IntegrateOverviewReport.html")
+    # Only connected to the per-sample "seuratQC" groups through the
+    # ungrouped seuratIntegrate rule (which depends on every sample's
+    # seuratQC output), so this safely forms its own single-rule "seuratQC"
+    # group job rather than merging with them -- it only runs once per
+    # project (multi-sample runs), reusing the group's resource profile.
+    group: "seuratQC" if group_jobs else None
     params:
         rname = "seurateIntegrateReport",
         script = join(workpath, "workflow", "scripts", "seuratIntegrateSummaryReport.Rmd"),

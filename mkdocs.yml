@@ -64,7 +64,11 @@ extra:
 markdown_extensions:
   - admonition
   - pymdownx.details
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - markdown.extensions.md_in_html
   - markdown.extensions.admonition
   - markdown.extensions.attr_list
@@ -93,6 +97,8 @@ markdown_extensions:
   - pymdownx.mark
   - pymdownx.smartsymbols
   - pymdownx.snippets:
+      base_path:
+        - !relative $docs_dir
       check_paths: true
   - pymdownx.tabbed:
       alternate_style: true
@@ -105,6 +111,7 @@ nav:
   - About: index.md
   - Commands: 
     - cell-seek run: usage/run.md
+    - Run on Skyline: usage/skyline.md
     - cell-seek genome: usage/genome.md
     - cell-seek unlock: usage/unlock.md
     - cell-seek cellsight: usage/cellsight_command.md

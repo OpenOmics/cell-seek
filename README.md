@@ -48,6 +48,8 @@ module load snakemake singularity
 ./cell-seek -h
 ```
 
+For Skyline, see the [Skyline run guide](docs/usage/skyline.md) for the interactive-node setup and a grouped Slurm example. The [run guide](docs/usage/run.md#group-jobs-in-gex) shows how GEX rules map to Slurm submissions.
+
 ## Contribute 
 This site is a living document, created for and by members like you. cell-seek is maintained by the members of OpenOmics and is improved by continous feedback! We encourage you to contribute new content and make improvements to existing content via pull request to our [GitHub repository](https://github.com/OpenOmics/cell-seek).
 

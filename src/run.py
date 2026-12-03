@@ -1379,19 +1379,43 @@ def dryrun(
     @return dryrun_output <str>:
         Byte string representation of dryrun command
     """
+    cmd = [
+        "snakemake",
+        "-np",
+        "-s",
+        str(snakefile),
+        "--use-singularity",
+        "--rerun-incomplete",
+        "--cores",
+        str(1),
+        "--configfile={}".format(config),
+    ]
+    try:
+        with open(os.path.join(outdir, config)) as fh:
+            group_jobs = json.load(fh).get("options", {}).get("group_jobs") == "True"
+    except (OSError, ValueError):
+        group_jobs = False
+
+    if group_jobs:
+        # Snakemake only merges rules into group jobs (see the "group:"/
+        # "localrules:" directives in workflow/Snakefile and
+        # workflow/rules/gex.smk, enabled via `cell-seek run --group-jobs`)
+        # when run in cluster mode; a bare --cores dry-run is "local"
+        # execution, where group definitions are silently ignored. Pass a
+        # real --cluster-config (matching whichever file submit() will
+        # actually use) plus a no-op --cluster command (dry-run never
+        # actually invokes it) purely so the preview reflects the grouped
+        # jobs that will actually be submitted.
+        cluster_json = "cluster.skyline.json" if is_skyline() else "cluster.json"
+        cmd += [
+            "--cluster-config",
+            os.path.join("config", cluster_json),
+            "--cluster",
+            "true",
+        ]
     try:
         dryrun_output = subprocess.check_output(
-            [
-                "snakemake",
-                "-np",
-                "-s",
-                str(snakefile),
-                "--use-singularity",
-                "--rerun-incomplete",
-                "--cores",
-                str(1),
-                "--configfile={}".format(config),
-            ],
+            cmd,
             cwd=outdir,
             stderr=subprocess.STDOUT,
         )

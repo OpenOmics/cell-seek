@@ -240,7 +240,12 @@ function submit(){
           # --keep-remote --restart-times 3 -j 500 --use-singularity 
           # --singularity-args -B {}.format({bindpaths}) --local-cores 24
           SLURM_DIR="$3/logfiles/slurmfiles"
-          CLUSTER_OPTS="sbatch --gres {cluster.gres} --cpus-per-task {cluster.threads} -p {cluster.partition} -t {cluster.time} --mem {cluster.mem} --job-name={params.rname} -e $SLURM_DIR/slurm-%j_{params.rname}.out -o $SLURM_DIR/slurm-%j_{params.rname}.out"
+          # Uses Snakemake's {name} wildcard (rule name, or group id for a
+          # grouped job) rather than {params.rname}: Snakemake's group-job
+          # formatting (see the "group:" directives in the workflow rules)
+          # does not expose {params}, so {params.rname} would raise a
+          # NameError for any grouped job.
+          CLUSTER_OPTS="sbatch --gres {cluster.gres} --cpus-per-task {cluster.threads} -p {cluster.partition} -t {cluster.time} --mem {cluster.mem} --job-name={name} -e $SLURM_DIR/slurm-%j_{name}.out -o $SLURM_DIR/slurm-%j_{name}.out"
           CLUSTER_JSON="config/cluster.json"
           # Skyline is not configured with GRES for local node disk, so
           # unconditionally injecting a "--gres <value>" pair (Biowulf's
@@ -261,10 +266,10 @@ function submit(){
           # Skyline's interactive nodes (see is_skyline()), never the
           # head/submit node.
           if is_skyline; then
-            CLUSTER_OPTS="sbatch {cluster.gres} --cpus-per-task {cluster.threads} -p {cluster.partition} -t {cluster.time} --mem {cluster.mem} --job-name={params.rname} -e $SLURM_DIR/slurm-%j_{params.rname}.out -o $SLURM_DIR/slurm-%j_{params.rname}.out"
+            CLUSTER_OPTS="sbatch {cluster.gres} --cpus-per-task {cluster.threads} -p {cluster.partition} -t {cluster.time} --mem {cluster.mem} --job-name={name} -e $SLURM_DIR/slurm-%j_{name}.out -o $SLURM_DIR/slurm-%j_{name}.out"
             CLUSTER_JSON="config/cluster.skyline.json"
           elif [[ ${6#\'} != /lscratch* ]]; then
-            CLUSTER_OPTS="sbatch --cpus-per-task {cluster.threads} -p {cluster.partition} -t {cluster.time} --mem {cluster.mem} --job-name={params.rname} -e $SLURM_DIR/slurm-%j_{params.rname}.out -o $SLURM_DIR/slurm-%j_{params.rname}.out"
+            CLUSTER_OPTS="sbatch --cpus-per-task {cluster.threads} -p {cluster.partition} -t {cluster.time} --mem {cluster.mem} --job-name={name} -e $SLURM_DIR/slurm-%j_{name}.out -o $SLURM_DIR/slurm-%j_{name}.out"
           fi
           # Singularity/Apptainer only exposes the NVIDIA driver and CUDA
           # libraries inside the container when launched with "--nv"; a

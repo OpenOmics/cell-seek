@@ -46,17 +46,10 @@ if config["options"]["mode"] == "slurm":
                 touch job_information_${{timestamp}}.tsv
             }}
 
-            # Get information on any child
-            # job(s) that may have failed
-            grep --color=never \\
-                '^jobid\\|FAILED' \\
-                job_information_${{timestamp}}.tsv \\
-            > failed_jobs_${{timestamp}}.tsv \\
-            || {{
-                # Handles edge case were only "rule all"
-                # is run and no child jobs are submitted
-                touch failed_jobs_${{timestamp}}.tsv
-            }}
+            # No failed_jobs_*.tsv here: onsuccess only fires once every job
+            # in the DAG has already completed, so there is nothing to
+            # report -- the file would only ever contain jobby's header
+            # row. See the onerror handler below for the failure report.
             touch COMPLETED
             """
         )

@@ -47,7 +47,7 @@ The **`./cell-seek`** pipeline is composed several inter-related sub commands to
 
 The pipeline is compatible with data generated from Illumina short-read sequencing technologies. As input, it accepts a set of FastQ files and can be run locally on a compute instance or on-premise using a cluster. A user can define the method or mode of execution. The pipeline can submit jobs to a cluster using a job scheduler like SLURM (more coming soon!). A hybrid approach ensures the pipeline is accessible to all users.
 
-Before getting started, we highly recommend reading through the [usage](usage/run.md) section of each available sub command.
+See the [run guide](usage/run.md) to choose a pipeline and execution mode. For Skyline, follow the [Skyline run guide](usage/skyline.md) to prepare the environment, preview the workflow, and monitor the Slurm jobs.
 
 For more information about issues or trouble-shooting a problem, please checkout our [FAQ](faq/questions.md) prior to [opening an issue on Github](https://github.com/OpenOmics/cell-seek/issues).
 
