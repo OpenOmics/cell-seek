@@ -90,7 +90,9 @@ This example follows a two-sample Snakemake dry run with `--group-jobs`, ambient
 | Purple | Integration report. The project submits `seuratIntegrateSummaryReport` in a separate, single-rule group. |
 | Gray | The per-sample `seuratQC` groups, the `seuratIntegrate` job, other work, and the FASTQ input. |
 
-[![Condensed GEX DAG highlighting Cell Ranger count jobs, controller-local rules, and the integration report group](../assets/diagrams/gex-grouped-dag.svg)](../assets/diagrams/gex-grouped-dag.svg)
+```mermaid
+--8<-- "assets/diagrams/gex-grouped-dag.mmd"
+```
 
 With SoupX enabled, `soupx` joins each sample's group. With CellBender enabled, `cellbenderMatrix` joins each sample's group and GPU inference runs as a separate Slurm job. The full DAG below shows those optional paths and Cell Ranger aggregation.
 
@@ -98,4 +100,6 @@ With SoupX enabled, `soupx` joins each sample's group. With CellBender enabled, 
 
 This view includes the FASTQ and existing Cell Ranger input paths, the optional SoupX and CellBender branches, and the rules that produce the final reports and integrated Seurat object. See the [GEX workflow guide](gex.md#workflow-dag) for branch requirements and the command to render a DAG for your own run.
 
-[![Full GEX rule DAG from FASTQs or Cell Ranger outputs through sample QC, aggregation, reports, and integration](../assets/diagrams/gex-full-dag.svg)](../assets/diagrams/gex-full-dag.svg)
+```mermaid
+--8<-- "assets/diagrams/gex-full-dag.mmd"
+```

@@ -17,7 +17,9 @@ A basic guideline of which pipeline should be used for different modalities can 
 
 This representative GEX DAG follows inputs through per-sample processing and project-level deliverables. The per-sample rules repeat for each sample. Optional paths are shown together so you can see where each enters the workflow. [See how Snakemake submits the grouped jobs](run.md#group-jobs-in-gex).
 
-[![Full GEX rule DAG from FASTQs or Cell Ranger outputs through sample QC, aggregation, reports, and integration](../assets/diagrams/gex-full-dag.svg)](../assets/diagrams/gex-full-dag.svg)
+```mermaid
+--8<-- "assets/diagrams/gex-full-dag.mmd"
+```
 
 - **Inputs.** FASTQs trigger `count`. Imported Cell Ranger directories supply the required `outs/` files. Seurat QC always waits for the sample's Cell Ranger web summary and additionally waits for the corrected matrix when an ambient correction method is selected.
 - **Optional branches.** Choose one of the default Cell Ranger matrix, SoupX, or CellBender. Cell Ranger aggregation requires at least two samples and a supplied `--aggregate` value. Leave `--aggregate` unset with SoupX or CellBender.
