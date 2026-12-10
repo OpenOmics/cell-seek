@@ -30,7 +30,7 @@ opt <- parse_args(OptionParser(option_list=option_list))
 
 data <- Read10X(opt$datapath)
 
-seur <- CreateSeuratObject(counts=data, project = opt$project)
+seur <- CreateSeuratObject(counts=data, project = opt$project, min.cells = 3, min.features = 10)
 
 seur$Sample <- opt$sample
 
