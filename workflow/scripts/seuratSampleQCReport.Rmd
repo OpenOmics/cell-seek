@@ -118,6 +118,8 @@ if (file.exists(file.path(seuratdir, 'PreFilter_UMAP_percent.rps.png'))) {
 
 ## Cell Filter Thresholds
 
+During Seurat object creation, cell barcodes with fewer than 10 detected genes were removed. Genes detected in fewer than 3 remaining cell barcodes were then excluded. Adaptive QC thresholds were calculated afterward.
+
 ```{r Cell Filter, warning=FALSE, message=FALSE, results='asis', fig.width=5, fig.height=7, out.width="70%"}
 if (params$defaultfilter) {
   cat("Adaptive thresholds based on the feature distributions were used to filter out potential low quality cells and multiplets. The values were log-transformed and a threshold of 3 median absolute deviations (MADs) above and below the median was calculated. Only an upper threshold was calculated for mitochondrial percentage.^1^\n\n")
