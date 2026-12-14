@@ -22,6 +22,8 @@ option_list <- list(
               help="CSV file containing filters to be applied"),
   make_option(c("-m", "--metadata"), type='character', action='store', default=NA,
               help="Metadata file with information to add to samples"),
+  make_option("--multiome", action="store_true", default=FALSE,
+              help="Use RNA features and RNA QC columns from a multiome sample"),
   make_option("--matrix-source", type='character', default="cellranger",
               help="Source of input counts: cellranger, soupx, or cellbender")
 )
@@ -29,6 +31,10 @@ option_list <- list(
 opt <- parse_args(OptionParser(option_list=option_list))
 
 data <- Read10X(opt$datapath)
+if (opt$multiome && opt$`matrix-source` == "cellranger") {
+  if (!"Gene Expression" %in% names(data)) stop("ARC matrix is missing Gene Expression features")
+  data <- data[["Gene Expression"]]
+}
 
 seur <- CreateSeuratObject(counts=data, project = opt$project)
 
@@ -94,6 +100,11 @@ if (!is.na(opt$filterfile)){
       ignore.case=TRUE, value=TRUE
     )
 
+    if (opt$multiome) {
+      # One ARC filter CSV may contain thresholds for both assays.
+      metrics <- sub('_(high|low)$', '', threshold_columns, ignore.case=TRUE)
+      threshold_columns <- threshold_columns[metrics %in% colnames(seur[[]])]
+    }
     for (column in threshold_columns) {
       value <- thresh_orig[[column]]
       if (is.na(value) || trimws(as.character(value)) == "") next

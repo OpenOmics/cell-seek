@@ -133,7 +133,7 @@ Each of the following arguments are optional, and do not need to be provided.
 > *type: string*  
 > *default: none*
 >
-> Use `soupx` or `cellbender` to correct ambient RNA in each sample before Seurat QC and integration. The default, `none`, uses the original Cell Ranger counts. This option is available for GEX only. Omit `--aggregate` when using either correction method (including `--aggregate none`), keep independent captures as separate samples, and use a fresh output directory when changing methods.
+> Use `soupx` or `cellbender` to correct ambient RNA in each sample before Seurat QC and integration. The default, `none`, uses the original Cell Ranger counts. Multiome captures can also use RNA correction as described in the [multiome guide](multiome.md#downstream-analysis). Omit `--aggregate` when using either correction method (including `--aggregate none`), keep independent captures as separate samples, and use a fresh output directory when changing methods.
 >
 > SoupX requires version-3 raw and filtered Gene Expression matrices and Cell Ranger graph clusters. The rule uses the workflow's R container. Corrected matrices and diagnostics are saved under `soupx/<sample>/`. Failed automatic estimation stops the workflow.
 >

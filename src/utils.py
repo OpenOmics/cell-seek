@@ -269,6 +269,13 @@ def container_pull_required(config):
     if uri.startswith("docker://"):
         return True
 
+    if pipeline == "multiome":
+        required = ["r_base", "signac_base"]
+        if config["options"].get("ambient_rna_method") == "cellbender":
+            required.append("ambient_rna")
+        return any(config.get("images", {}).get(name, "docker://").startswith("docker://")
+                   for name in required)
+
     if pipeline in ("gex", "cite", "multi"):
         r_uri = config.get("images", {}).get("r_base")
         return r_uri is None or r_uri.startswith("docker://")

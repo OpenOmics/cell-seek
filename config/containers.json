@@ -15,7 +15,8 @@
         "7.1.0" : "docker://ghcr.io/openomics/cell-seek:cellranger-7.1.0"
     },
     "cellranger-arc": {
-        "2.1.0" : "docker://ghcr.io/openomics/cell-seek:cellranger-arc-2.1.0"
+        "2.1.0" : "docker://ghcr.io/openomics/cell-seek:cellranger-arc-2.1.0",
+        "2.2.0" : "docker://ghcr.io/openomics/cell-seek:cellranger-arc-2.2.0"
     },
     "cellranger-atac": {
         "2.2.0" : "docker://ghcr.io/openomics/cell-seek:cellranger-atac-2.2.0"

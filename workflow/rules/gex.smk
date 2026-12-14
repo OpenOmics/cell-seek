@@ -1,17 +1,6 @@
 # Pipeline output definition
-from scripts.ambient import MATRIX_FILES, CELLBENDER_SETTINGS, soupx_inputs, cellbender_input
-
-if ambient_rna_method == "soupx":
-    pipeline_output += expand(
-        join(workpath, "soupx", "{sample}", "{provenance}"),
-        sample=samples, provenance=["soupx_summary.tsv", "sessionInfo.txt", "soupx_estimation.pdf"]
-    )
-
-if ambient_rna_method == "cellbender":
-    pipeline_output += expand(
-        join(workpath, "cellbender", "{sample}", "{record}"),
-        sample=samples, record=["conversion.json"]
-    )
+from shlex import quote
+from scripts.ambient import CELLBENDER_SETTINGS, MATRIX_FILES, soupx_inputs, cellbender_input
 
 # CellRanger counts, summary report
 pipeline_output += expand(
@@ -38,53 +27,6 @@ if aggr != "" and len(samples) > 1:
 
     # CellRanger aggregate intermediate cleanup
     pipeline_output += [join(workpath, "cleanup", "aggregate.aggregatecleanup")]
-
-if len(samples) > 1:
-    pipeline_output += [join(workpath, "seurat", "integrate", "integrated_sct.rds")]
-
-# Seurat inital sample QC
-pipeline_output += expand(
-    join(workpath, "seurat", "{sample}", "seur_cluster.rds"),
-    sample=samples
-)
-
-# Seurat sample QC reports
-pipeline_output += expand(
-    join(workpath, "finalreport", "seurat", "{sample}_QC_Report.html"),
-    sample=samples
-)
-
-
-# Rules to run when more than one sample is present
-# Seurat summary QC report
-if len(samples) > 1:
-  # Seurat summary QC report
-  pipeline_output += [join(workpath, "finalreport", "seurat", "Summary_QC_Report.html")]
-  # Seurat Integration
-  pipeline_output += [join(workpath, "seurat", "integrate", "integrated_sct.rds")]
-  # Seurat Integration Report
-  pipeline_output += [join(workpath, "finalreport", "seurat", "Integrate_Overview_Report.html")]
-
-
-# Cell Filter Summary File
-pipeline_output += [join(workpath, "Project_Cell_Filters.csv")]
-
-# Function definitions
-def seurat_qc_matrix_dir(wildcards):
-    if ambient_rna_method in ("soupx", "cellbender"):
-        return join(workpath, ambient_rna_method, wildcards.sample, "filtered_feature_bc_matrix")
-    return join(workpath, wildcards.sample, "outs", "filtered_feature_bc_matrix")
-
-
-def seurat_qc_matrix_inputs(wildcards):
-    if ambient_rna_method in ("soupx", "cellbender"):
-        return [join(seurat_qc_matrix_dir(wildcards), name) for name in MATRIX_FILES]
-    return []
-
-
-def soupx_rule_inputs(wildcards):
-    return soupx_inputs(join(workpath, wildcards.sample, "outs"))
-
 
 def filterFastq(wildcards):
     """
@@ -152,47 +94,6 @@ def aggr_norm(wildcards):
         return(aggr.lower())
     else:
         raise Exception(f"\nAn unsupported input was provided for the aggregate flag. Please check the aggregate value under options in the config file to change it so that either the entry is left blank or is one of the following: {supported}\n\nThe currently provided value is: {aggr}\n")
-
-def filterFile(wildcards):
-    """
-    Wrapper to decide whether to provide a filter file for Seurat
-    QC analysis.
-    See config['options']['filter'] for the encoded value.
-    """
-    if filter_file == "None":
-        return("")
-    else:
-        return(f"--filterfile {filter_file}")
-
-def filterFileBool(wildcards):
-    """
-    Wrapper to get if a filter file was provided
-    See config['options']['filter'] for the encoded value.
-    """
-    if filter_file == "None":
-        return("TRUE")
-    else:
-        return("FALSE")
-
-def metadataFile(wildcards):
-    """
-    Wrapper to decide whether to provide a metadata file for Seurat
-    QC analysis.
-    See config['options']['metadata'] for the encoded value.
-    """
-    if METADATA_FILE == "None":
-        return("")
-    else:
-        return(f"--metadata {METADATA_FILE}")
-
-
-def seuratQCSummarySamples(wildcards):
-    """
-    Wrapper to return the sample list into an R friendly input format
-    """
-    return("c('{}')".format("','".join(samples)))
-    #"','".join(samples)
-
 
 count_ambient_outputs = []
 
@@ -299,6 +200,85 @@ rule aggregate:
         2>{log.err} 1>{log.log}
         """
 
+rule sampleCleanup:
+    input:
+        html = join(workpath, "{sample}", "outs", "web_summary.html")
+    output:
+        cleanup = touch(join(workpath, "cleanup", "{sample}.samplecleanup"))
+    # Runs inline in the master Snakemake process when --group-jobs is set
+    # instead of its own sbatch job (see the "localrules:" directive in
+    # the Snakefile) -- it's a near-instant cleanup step that would
+    # otherwise cost its own queue slot for no benefit.
+    params:
+        rname = "sampleCleanup",
+        cr_temp = join(workpath, "{sample}", "SC_RNA_COUNTER_CS")
+    shell:
+        """
+        if [ -d '{params.cr_temp}' ]; then
+            rm -r {params.cr_temp}
+        fi
+        """
+
+rule aggregateCleanup:
+    input:
+        rules.aggregate.output
+    output:
+        cleanup = touch(join(workpath, "cleanup", "{sample}.aggregatecleanup"))
+    params:
+        rname = "aggregateCleanup",
+        cr_temp = join(workpath, "AggregateDatasets", "SC_RNA_AGGREGATOR_CS")
+    shell:
+        """
+        rm -r {params.cr_temp}
+        """
+
+
+# Gene expression QC and integration
+if ambient_rna_method == "soupx":
+    pipeline_output += expand(
+        join(workpath, "soupx", "{sample}", "{provenance}"),
+        sample=samples, provenance=["soupx_summary.tsv", "sessionInfo.txt", "soupx_estimation.pdf"]
+    )
+
+if ambient_rna_method == "cellbender":
+    pipeline_output += expand(
+        join(workpath, "cellbender", "{sample}", "{record}"),
+        sample=samples, record=["conversion.json"]
+    )
+
+pipeline_output += expand(join(workpath, "seurat", "{sample}", "seur_cluster.rds"), sample=samples)
+pipeline_output += expand(join(workpath, "finalreport", "seurat", "{sample}_QC_Report.html"), sample=samples)
+pipeline_output += [join(workpath, "Project_Cell_Filters.csv")]
+if len(samples) > 1:
+    pipeline_output += [
+        join(workpath, "seurat", "integrate", "integrated_sct.rds"),
+        join(workpath, "finalreport", "seurat", "Summary_QC_Report.html"),
+        join(workpath, "finalreport", "seurat", "Integrate_Overview_Report.html"),
+    ]
+
+def seurat_qc_matrix_dir(wildcards):
+    if ambient_rna_method in ("soupx", "cellbender"):
+        return join(workpath, ambient_rna_method, wildcards.sample, "filtered_feature_bc_matrix")
+    return join(workpath, wildcards.sample, "outs", "filtered_feature_bc_matrix")
+
+
+def seurat_qc_matrix_inputs(wildcards):
+    if ambient_rna_method in ("soupx", "cellbender"):
+        return [join(seurat_qc_matrix_dir(wildcards), name) for name in MATRIX_FILES]
+    return []
+
+
+def soupx_rule_inputs(wildcards):
+    return soupx_inputs(join(workpath, wildcards.sample, "outs"), pipeline)
+
+
+def seuratQCSummarySamples(wildcards):
+    """
+    Wrapper to return the sample list into an R friendly input format
+    """
+    return("c('{}')".format("','".join(samples)))
+
+
 rule soupx:
     input:
         soupx_rule_inputs
@@ -328,15 +308,15 @@ rule soupx:
             > {log:q} 2>&1
         """
 
-# Only define module-based CellBender rules for this method. Existing configurations
-# for none/SoupX do not need the new tool entry.
+# The CellBender image is required only when correction is enabled.
 if ambient_rna_method == "cellbender":
     cellbender_settings = config["options"].get("cellbender_settings", "default")
     cellbender_training = CELLBENDER_SETTINGS[cellbender_settings]
 
+    raw_h5 = cellbender_input(join(workpath, "{sample}", "outs"))
     rule cellbender:
         input:
-            raw = cellbender_input(join(workpath, "{sample}", "outs"))
+            raw = raw_h5
         output:
             filtered = temp(join(workpath, "cellbender", "{sample}", "corrected_filtered.h5")),
             artifacts = temp(directory(join(workpath, "cellbender", "{sample}", "inference")))
@@ -391,7 +371,9 @@ if ambient_rna_method == "cellbender":
 rule seuratQC:
     input:
         html = join(workpath, "{sample}", "outs", "web_summary.html"),
-        matrix = seurat_qc_matrix_inputs
+        matrix = seurat_qc_matrix_inputs,
+        thresholds = [] if filter_file == "None" else [filter_file],
+        metadata = [] if METADATA_FILE == "None" else [METADATA_FILE]
     output:
         rds = join(workpath, "seurat", "{sample}", "seur_cluster.rds"),
         cell_filter = join(workpath, "seurat", "{sample}", "cell_filter_info.csv")
@@ -413,8 +395,8 @@ rule seuratQC:
         data = seurat_qc_matrix_dir,
         matrix_source = ambient_rna_method if ambient_rna_method != "none" else "cellranger",
         seurat = join("workflow", "scripts", "seuratSampleQC.R"),
-        filter = filterFile,
-        metadata = metadataFile
+        filter = "" if filter_file == "None" else "--filterfile " + quote(filter_file),
+        metadata = "" if METADATA_FILE == "None" else "--metadata " + quote(METADATA_FILE)
     container: config["images"]["r_base"]
     shell:
         """
@@ -439,9 +421,9 @@ rule seuratQCReport:
         rname = "seuratQCReport",
         sample = "{sample}",
         seuratdir = join(workpath, "seurat", "{sample}"),
-        filter = filterFileBool,
+        filter = "TRUE" if filter_file == "None" else "FALSE",
         matrix_source = ambient_rna_method if ambient_rna_method != "none" else "cellranger",
-	tmpdir = tmpdir,
+        tmpdir = tmpdir,
         script = join(workpath, "workflow", "scripts", "seuratSampleQCReport.Rmd")
     container: config["images"]["r_base"]
     shell:
@@ -511,38 +493,6 @@ rule copySeuratQCSummaryReport:
     """
     cp {input.report} {output.report}
     """
-
-rule sampleCleanup:
-    input:
-        html = join(workpath, "{sample}", "outs", "web_summary.html")
-    output:
-        cleanup = touch(join(workpath, "cleanup", "{sample}.samplecleanup"))
-    # Runs inline in the master Snakemake process when --group-jobs is set
-    # instead of its own sbatch job (see the "localrules:" directive in
-    # the Snakefile) -- it's a near-instant cleanup step that would
-    # otherwise cost its own queue slot for no benefit.
-    params:
-        rname = "sampleCleanup",
-        cr_temp = join(workpath, "{sample}", "SC_RNA_COUNTER_CS")
-    shell:
-        """
-        if [ -d '{params.cr_temp}' ]; then
-            rm -r {params.cr_temp}
-        fi
-        """
-
-rule aggregateCleanup:
-    input:
-        rules.aggregate.output
-    output:
-        cleanup = touch(join(workpath, "cleanup", "{sample}.aggregatecleanup"))
-    params:
-        rname = "aggregateCleanup",
-        cr_temp = join(workpath, "AggregateDatasets", "SC_RNA_AGGREGATOR_CS")
-    shell:
-        """
-        rm -r {params.cr_temp}
-        """
 
 rule seuratIntegrate:
     input:

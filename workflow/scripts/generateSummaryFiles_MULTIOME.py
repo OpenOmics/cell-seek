@@ -3,19 +3,22 @@
 """
 @author: Vicky
 
-usage: python generateSummaryFiles.py metric_summary
+usage: python generateSummaryFiles_MULTIOME.py [workbook_name] [--samples SAMPLE ...]
 
 """
 
 
-import glob, xlsxwriter, csv, sys, ntpath, os
+import argparse, glob, xlsxwriter, csv, os
 from shutil import copyfile
 
 metricsPath = 'finalreport/'
 summaryPath = 'finalreport/summaries/'
-def main(arg1='metric_summary'):
-    createMetricsSummary(arg1)
-    copyWebSummary()
+def main(workbook_name='metric_summary', samples=None):
+    if samples is None:
+        samples = sorted(os.path.dirname(os.path.dirname(path))
+                         for path in glob.glob('*/outs/summary.csv'))
+    createMetricsSummary(samples, workbook_name)
+    copyWebSummary(samples)
 
 def is_number(s):
     try:
@@ -26,16 +29,16 @@ def is_number(s):
     except ValueError:
         return False
 
-def createMetricsSummary(arg1):
+def createMetricsSummary(samples, workbook_name):
     try:
         os.makedirs(metricsPath)
     except OSError:
         if not os.path.isdir(metricsPath):
             raise
-    files = glob.glob('./*/outs/summary.csv')
+    files = [os.path.join(sample, 'outs', 'summary.csv') for sample in samples]
     files.sort()
 
-    workbook = xlsxwriter.Workbook(metricsPath + arg1+'.xlsx')
+    workbook = xlsxwriter.Workbook(os.path.join(metricsPath, workbook_name + '.xlsx'))
     worksheet = workbook.add_worksheet("metrics_summary")
     worksheet.set_column(0, 12, 10.1)
     worksheet.set_column(13, 16, 12.2)
@@ -47,14 +50,12 @@ def createMetricsSummary(arg1):
     formatHead = workbook.add_format({'bold': True, 'italic': True, 'text_wrap': True, 'align': 'center'})
 
     row = 1
-    samples = list()
     for filename in files:
         with open(filename, 'r') as csvfile:
             f = csv.reader(csvfile, delimiter=',', quotechar='"')
             header = next(f)
             line = next(f)
-            #worksheet.write(row, 0, filename.split('/')[1])
-            samples.append(filename.split('/')[1])
+            #worksheet.write(row, 0, filename.split('/')[0])
             col = 0
             for i in line:
                 i = i.strip('"')
@@ -83,18 +84,19 @@ def createMetricsSummary(arg1):
 
     workbook.close()
 
-def copyWebSummary():
+def copyWebSummary(samples):
     try:
         os.makedirs(summaryPath)
     except OSError:
         if not os.path.isdir(summaryPath):
             raise
-    files = glob.glob('./*/outs/web_summary.html')
-    for filename in files:
-    	copyfile(filename, '%s/%s_web_summary.html' % (summaryPath, filename.split('/')[1]))
+    for sample in samples:
+        copyfile(os.path.join(sample, 'outs', 'web_summary.html'),
+                 os.path.join(summaryPath, sample + '_web_summary.html'))
 
 if __name__ == "__main__":
-    if len(sys.argv) == 1:
-        main()
-    else:
-        main(sys.argv[1])
+    parser = argparse.ArgumentParser()
+    parser.add_argument('workbook_name', nargs='?', default='metric_summary')
+    parser.add_argument('--samples', nargs='+')
+    args = parser.parse_args()
+    main(args.workbook_name, args.samples)

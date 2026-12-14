@@ -1,6 +1,6 @@
 # Pipeline output definition
-from textwrap import dedent
 from shlex import quote
+from textwrap import dedent
 
 # CellRanger counts, summary report
 pipeline_output += expand(
@@ -19,28 +19,6 @@ pipeline_output += expand(
     join(workpath, "cleanup", "{sample}.samplecleanup"),
     sample=samples
 )
-
-# scATAC preliminary analysis outputs
-## sample specific QC reports
-pipeline_output += expand(
-    join(workpath, "scATAC_analysis", "{sample}", "{sample}.QC_Report.html"),
-    sample=samples
-)
-## cohort level QC report
-pipeline_output += [join(workpath, "scATAC_analysis", "cohort", "cell_filter_info.csv")]
-
-# Function definitions
-def filterFile(wildcards):
-    """Pass the optional QC cutoff CSV to the analysis script."""
-    if filter_file == "None":
-        return ""
-    return f"--filterfile {quote(filter_file)}"
-
-def filterFileBool(wildcards):
-    """Tell the report whether no cutoff CSV was supplied."""
-    if filter_file == "None":
-        return "TRUE"
-    return "FALSE"
 
 def filterFastq(wildcards):
     """
@@ -148,38 +126,57 @@ rule sampleCleanup:
         """
 
 
+# Chromatin accessibility QC
+outs = join(workpath, "{sample}", "outs")
+peak_matrix = join(outs, "filtered_peak_bc_matrix.h5")
+fragment_file = join(outs, "fragments.tsv.gz")
+barcode_metrics = join(outs, "singlecell.csv")
+gene_annotation = join(config["references"][genome]["atac_ref"], "genes", "genes.gtf.gz")
+qc_thresholds = [] if filter_file == "None" else [filter_file]
+filter_argument = "--filterfile " + quote(filter_file) if qc_thresholds else ""
+
+# scATAC preliminary analysis outputs
+## sample specific QC reports
+pipeline_output += expand(
+    join(workpath, "scATAC_analysis", "{sample}", "{sample}.QC_Report.html"),
+    sample=samples
+)
+## cohort level QC report
+pipeline_output += [join(workpath, "scATAC_analysis", "cohort", "Cohort_QC_Report.html"),
+                    join(workpath, "scATAC_analysis", "cohort", "cell_filter_info.csv")]
+
 rule prelim_analysis_one:
     input:
-        matrix                  = join(workpath, "{sample}", "outs", "filtered_peak_bc_matrix.h5"),
-        fragments               = join(workpath, "{sample}", "outs", "fragments.tsv.gz"),
-        barcodes                = join(workpath, "{sample}", "outs", "singlecell.csv"),
-        qc_thresholds           = [] if filter_file == "None" else [filter_file]
+        matrix                  = peak_matrix,
+        fragments               = fragment_file,
+        barcodes                = barcode_metrics,
+        qc_thresholds           = qc_thresholds
     output:
         filter_info             = join(workpath, "scATAC_analysis", "{sample}", "cell_filter_info.csv"),
         report                  = join(workpath, "scATAC_analysis", "{sample}", "{sample}.QC_Report.html")
     params:
         rname                   = "prelim_analysis_one",
-        filter                  = filterFile,
-        defaultfilter           = filterFileBool,
+        filter                  = filter_argument,
+        defaultfilter           = "TRUE" if filter_file == "None" else "FALSE",
         script                  = join("workflow", "scripts", "signacSampleQC.R"),
         scriptrmd               = join("workflow", "scripts", "signacSampleQCReport.Rmd"),
-        genes                   = join(config["references"][genome]["atac_ref"], "genes", "genes.gtf.gz"),
+        genes                   = gene_annotation,
         genome                  = genome,
         outdir                  = lambda wc: join(workpath, "scATAC_analysis", wc.sample),
         project                 = lambda wc: f"Preliminary QC Report for Cell-seek Sample {wc.sample} Analysis"
     container: config["images"]["signac_base"]
     shell:
         dedent("""
-        Rscript {params.script} \\
-            --sample {wildcards.sample} \\
-            --featurematrix {input.matrix} \\
-            --fragments {input.fragments} \\
-            --barcodes {input.barcodes} \\
-            --genes {params.genes} \\
-            --genome {params.genome} \\
+        Rscript {params.script:q} \\
+            --sample {wildcards.sample:q} \\
+            --featurematrix {input.matrix:q} \\
+            --fragments {input.fragments:q} \\
+            --barcodes {input.barcodes:q} \\
+            --genes {params.genes:q} \\
+            --genome {params.genome:q} \\
             --project "{params.project}" \\
             {params.filter} \\
-            --output {params.outdir}
+            --output {params.outdir:q} &&
         R -e "rmarkdown::render('{params.scriptrmd}',
                 params=list(signacdir='{params.outdir}',
                             thresholds='{output.filter_info}',
@@ -193,23 +190,23 @@ rule prelim_analysis_one:
 
 rule prelim_analysis_all:
     input:
-        matrix                  = expand(join(workpath, "{sample}", "outs", "filtered_peak_bc_matrix.h5"), sample=samples),
-        fragments               = expand(join(workpath, "{sample}", "outs", "fragments.tsv.gz"), sample=samples),
-        barcodes                = expand(join(workpath, "{sample}", "outs", "singlecell.csv"), sample=samples),
-        qc_thresholds           = [] if filter_file == "None" else [filter_file]
+        matrix                  = expand(peak_matrix, sample=samples),
+        fragments               = expand(fragment_file, sample=samples),
+        barcodes                = expand(barcode_metrics, sample=samples),
+        qc_thresholds           = qc_thresholds
     output:
         filter_info             = join(workpath, "scATAC_analysis", "cohort", "cell_filter_info.csv"),
         report                  = join(workpath, "scATAC_analysis", "cohort", "Cohort_QC_Report.html")
     params:
         rname                   = "prelim_analysis_all",
-        filter                  = filterFile,
-        defaultfilter           = filterFileBool,
+        filter                  = filter_argument,
+        defaultfilter           = "TRUE" if filter_file == "None" else "FALSE",
         script                  = join("workflow", "scripts", "signacMultiSampleQC.R"),
         scriptrmd               = join("workflow", "scripts", "signacMultiSampleQCreport.Rmd"),
-        genes                   = join(config["references"][genome]["atac_ref"], "genes", "genes.gtf.gz"),
+        genes                   = gene_annotation,
         genome                  = genome,
         sids                    = ','.join(samples),
-        matricies               = lambda wc, input: ','.join(input.matrix),
+        matrices               = lambda wc, input: ','.join(input.matrix),
         fragments               = lambda wc, input: ','.join(input.fragments),
         barcodes                = lambda wc, input: ','.join(input.barcodes),
         outdir                  = join(workpath, "scATAC_analysis", "cohort"),
@@ -217,16 +214,16 @@ rule prelim_analysis_all:
     container: config["images"]["signac_base"]
     shell:
         dedent("""
-        Rscript {params.script} \\
-            --sample {params.sids} \\
-            --matrix {params.matricies} \\
-            --fragments {params.fragments} \\
-            --barcodes {params.barcodes} \\
-            --genes {params.genes} \\
-            --genome {params.genome} \\
+        Rscript {params.script:q} \\
+            --samples {params.sids:q} \\
+            --matrix {params.matrices:q} \\
+            --fragments {params.fragments:q} \\
+            --barcodes {params.barcodes:q} \\
+            --genes {params.genes:q} \\
+            --genome {params.genome:q} \\
             --project "{params.project}" \\
             {params.filter} \\
-            --output {params.outdir}
+            --output {params.outdir:q} &&
         R -e "rmarkdown::render('{params.scriptrmd}',
                 params=list(signacdir='{params.outdir}',
                             samples='{params.sids}',

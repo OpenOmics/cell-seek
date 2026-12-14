@@ -1,3 +1,4 @@
+# On Biowulf, follow the operational instructions in BIOWULF.md.
 # Python standard library
 from os.path import join
 from os import listdir
@@ -34,7 +35,7 @@ if ambient_rna_method in ('soupx', 'cellbender'):
     for sample_dir in config['options']['input']:
         if os.path.isdir(sample_dir):
             if ambient_rna_method == 'soupx':
-                validate_soupx_import(sample_dir)
+                validate_soupx_import(sample_dir, config["options"]["pipeline"])
             else:
                 validate_cellbender_import(sample_dir)
 tmpdir = config['options']['tmp_dir']
@@ -135,7 +136,7 @@ if pipeline == 'multiome':
 # a cluster with a small/shared queue the submission/scheduling overhead
 # dwarfs the actual work. Only enabled via --group-jobs (see group_jobs
 # above) to leave per-rule job granularity unchanged by default.
-if group_jobs and pipeline == 'gex':
+if group_jobs and pipeline in ('gex', 'multiome'):
     localrules: summaryFiles, cellFilterSummary, sampleCleanup, copySeuratIntegrateSummaryReport
 
 # Final output files of the pipeline (fully definited within the pipeline smk files)

@@ -51,8 +51,8 @@ def validate_ambient_options(options):
         raise ValueError("--cellbender-settings requires --ambient-rna-method cellbender.")
     if method in ("soupx", "cellbender"):
         name = "SoupX" if method == "soupx" else "CellBender"
-        if options["pipeline"] != "gex":
-            raise ValueError(f"{name} requires --pipeline gex (gene expression only).")
+        if options["pipeline"] not in ("gex", "multiome"):
+            raise ValueError(f"{name} requires --pipeline gex or multiome.")
         if options.get("aggregate", "") != "":
             raise ValueError(f"{name} cannot use Cell Ranger aggregation; omit --aggregate.")
     if method == "cellbender":
@@ -71,7 +71,7 @@ def validate_ambient_options(options):
     return method
 
 
-def soupx_inputs(outs):
+def soupx_inputs(outs, pipeline="gex"):
     outs = Path(outs)
     # These are the two GEX graph-clustering layouts supported by SoupX 1.6.2.
     modern = outs / "analysis" / "clustering" / "gene_expression_graphclust"
@@ -79,7 +79,9 @@ def soupx_inputs(outs):
     # Partial outputs must match the modern paths declared by the count rule.
     # Preserve SoupX's modern-directory precedence when both layouts exist.
     cluster_dir = modern
-    if not modern.is_dir() and (legacy / "clusters.csv").is_file():
+    if pipeline == "multiome":
+        cluster_dir = outs / "analysis" / "clustering" / "gex" / "graphclust"
+    elif not modern.is_dir() and (legacy / "clusters.csv").is_file():
         cluster_dir = legacy
     return [
         str(outs / matrix / name)
@@ -88,9 +90,9 @@ def soupx_inputs(outs):
     ] + [str(cluster_dir / "clusters.csv")]
 
 
-def validate_soupx_import(sample_dir):
+def validate_soupx_import(sample_dir, pipeline="gex"):
     sample_dir = Path(sample_dir)
-    missing = [p for p in soupx_inputs(sample_dir / "outs")
+    missing = [p for p in soupx_inputs(sample_dir / "outs", pipeline)
                if not Path(p).is_file()]
     if missing:
         raise ValueError("SoupX sample '{}': missing required input(s): {}".format(
