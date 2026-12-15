@@ -43,7 +43,7 @@ import shutil
 
 # Local imports
 from src import version
-from src.run import init, setup, bind, dryrun, runner, finalcheck
+from src.run import init, setup, bind, dryrun, runner, finalcheck, resolve_cached_image
 from src.utils import (
     Colors,
     err,
@@ -349,22 +349,25 @@ def cellsight(args):
     if (args.markers is None) != (args.cluster_labels is None):
         fatal("--markers requires --cluster_labels to be set as well (and vice versa)")
 
-    if args.markers is not None:
-        markers_path = os.path.abspath(os.path.expanduser(args.markers))
-        if not os.path.isfile(markers_path) or not os.access(markers_path, os.R_OK):
-            fatal(f"Markers file not found or not readable: {args.markers}")
-        args.markers = markers_path
+    marker_files = []
+    for marker in args.markers or []:
+        path = os.path.abspath(os.path.expanduser(marker))
+        if not os.path.isfile(path) or not os.access(path, os.R_OK):
+            fatal(f"Markers file not found or not readable: {marker}")
+        marker_files.append(path)
 
     if not os.path.exists(args.object) or not os.access(args.object, os.R_OK):
         fatal(f"Seurat object not found or not readable: {args.object}")
 
-    cfg = {}
     containers = os.path.join(os.path.dirname(__file__), "config", "containers.json")
-    cfg.update(json.loads(open(containers).read()))
+    with open(containers) as fh:
+        cfg = json.load(fh)
+    images = cfg["images"]
+    images["cellsight_builder"] = resolve_cached_image(images["cellsight_builder"], args.sif_cache)
     cfg["seurat_object"] = os.path.abspath(args.object)
     cfg["run_dir"] = os.path.abspath(args.outdir)
     cfg["project_title"] = args.project
-    cfg["marker_file"] = "" if args.markers is None else args.markers
+    cfg["marker_files"] = marker_files
     cfg["cluster_labels"] = "" if args.cluster_labels is None else args.cluster_labels
     cfg["rmmeta"] = args.meta_to_rm
     cfg["defaultreduction"] = args.defaultreduction
@@ -409,6 +412,7 @@ def cellsight(args):
     logfh = open(log, "w")
 
     bindpaths = bind(args, config=cfg)
+    bindpaths.extend(sorted({os.path.dirname(path) for path in marker_files} - set(bindpaths)))
 
     mjob = runner(
         mode=args.mode,
@@ -1703,7 +1707,7 @@ def parsed_arguments(name, description):
         {3}{4}Synopsis:{5}
         $ {2} cellsight [-h] \\
                 -j OBJ -o OUTDIR --proj PROJECT \\
-                [--markers MARKERS] [--cluster_labels CLUSTER_LABELS] \\
+                [--sif-cache SIF_CACHE] [--markers TSV [TSV ...]] [--cluster_labels CLUSTER_LABELS] \\
                 [--rmmeta META1,META2] [--defred DEFAULTRED] \\
                 [-l MAXLEVELS] [--filesonly] [--codesonly] [-a ASSAYS]
 
@@ -1728,12 +1732,12 @@ def parsed_arguments(name, description):
                                 Example: --proj NCBR-34
 
         {3}{4}Optional arguments:{5}
-        --markers MARKERS     Path to a plain text file with marker genes,
-                                one gene per line. When provided, requires
-                                --cluster_labels to be set as well. Used to
-                                generate marker-based DEG pages or panels.
-                                Default: None (No DEG pages/panels will be created)
-                                Example: --markers markers.txt
+        --sif-cache SIF_CACHE   Directory of local SIF images. If the builder image
+                                is missing, use its configured registry URI.
+        --markers TSV [TSV ...]
+                                Marker tables from FindAllMarkers for the same cluster labels.
+                                With multiple files, the app offers one choice per table.
+                                Example: --markers markers_t.tsv markers_wilcox.tsv
         --cluster_labels NAME
                                 Metadata column name in seurat_obj@meta.data that
                                 contains cluster identities corresponding to the
@@ -1828,6 +1832,7 @@ def parsed_arguments(name, description):
     subparser_cellsight.add_argument(
         "--markers",
         dest="markers",
+        nargs="+",
         help=argparse.SUPPRESS,
         default=None,
     )
@@ -1872,6 +1877,11 @@ def parsed_arguments(name, description):
             "Comma delimit multiple assays in a single string e.g.: RNA,spatial,ATAC,etc."
         ),
         default=None,
+    )
+    subparser_cellsight.add_argument(
+        "--sif-cache",
+        type=lambda option: os.path.abspath(os.path.expanduser(option)),
+        help=argparse.SUPPRESS,
     )
     subparser_cellsight.add_argument(
         "--tmp-dir",

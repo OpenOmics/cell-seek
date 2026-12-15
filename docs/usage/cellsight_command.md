@@ -26,11 +26,11 @@ A user can optionally provide a TSV file with marker genes to add a DEG page to 
 ```text
 $ cell-seek cellsight [-h] \
       -j OBJ -o OUTDIR --proj PROJECT \
-      [--markers MARKERS] [--cluster_labels CLUSTER_LABELS] \
+      [--markers TSV [TSV ...]] [--cluster_labels CLUSTER_LABELS] \
       [--rmmeta META1,META2] [--defred DEFAULTRED] \
       [-l MAXLEVELS] [-a ASSAYS] \
       [--mode {slurm,local}] [--threads THREADS] \
-      [--tmp-dir TMP_DIR] [--job-name JOB_NAME] [--silent]
+      [--sif-cache SIF_CACHE] [--tmp-dir TMP_DIR] [--job-name JOB_NAME] [--silent]
 ```
 
 The synopsis for this command shows its arguments and their usage. Optional arguments are shown in square brackets.
@@ -73,13 +73,13 @@ Each of the following arguments are required. Failure to provide a required argu
 
 Each of the following arguments are optional, and do not need to be provided.
 
-  `--markers MARKERS`
-> **Path to a marker genes file.**   
-> *type: file*
->   
-> Path to a plain text file with marker genes, one gene per line. When provided, requires `--cluster_labels` to be set as well. Used to generate marker-based DEG pages or panels. If not provided, no DEG pages/panels will be created.
->
-> ***Example:*** `--markers markers.txt`
+  `--markers TSV [TSV ...]`
+
+Supply one or more Seurat `FindAllMarkers()` tables for the same `--cluster_labels` metadata column. The DEG pages show a marker-set dropdown when multiple tables are supplied. Labels come from the filenames, with the extension and an optional `markers_` prefix removed. Duplicate labels receive a numeric suffix.
+
+```bash
+--markers markers_t.tsv markers_wilcox.tsv --cluster_labels RNA_snn_res.1
+```
 
 ---  
   `--cluster_labels CLUSTER_LABELS`
@@ -176,6 +176,12 @@ Each of the following arguments are optional, and do not need to be provided.
 > ***Example:*** `--threads 12`
 
 ---  
+  `--sif-cache SIF_CACHE`
+
+Use a local builder image from this directory. For example, with the `multi-marker` image tag, `--sif-cache /data/OpenOmics/SIFs` selects `/data/OpenOmics/SIFs/cellsight_builder_multi-marker.sif`. If the file is missing, CellSeek prints a warning and uses the configured image URI.
+
+---
+
   `--tmp-dir TMP_DIR`   
 > **Path for temporary files.**  
 > *type: path*  
@@ -231,7 +237,7 @@ module load singularity snakemake
 ./cell-seek cellsight -j seurat_obj.rds \
                        -o ./CellSight_markers \
                        --proj NCBR-34 \
-                       --markers markers.txt \
+                       --markers markers_t.tsv markers_wilcox.tsv \
                        --cluster_labels seurat_clusters \
                        --mode slurm
 ```
