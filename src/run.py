@@ -1205,6 +1205,18 @@ def add_rawdata_information(sub_args, config, ifiles):
     return config
 
 
+def resolve_cached_image(uri, sif_cache):
+    """Prefer the matching local SIF, falling back to the configured image URI."""
+    if not sif_cache:
+        return uri
+    filename = os.path.basename(uri).replace(":", "_") + ".sif"
+    path = os.path.join(sif_cache, filename)
+    if exists(path):
+        return path
+    print(f'Warning: Local image "{path}" does not exist in singularity cache', file=sys.stderr)
+    return uri
+
+
 def image_cache(sub_args, config, repo_path):
     """Adds Docker Image URIs, or SIF paths to config if singularity cache option is provided.
     If singularity cache option is provided and a local SIF does not exist, a warning is
@@ -1223,49 +1235,11 @@ def image_cache(sub_args, config, repo_path):
     # Read in config for docker image uris
     with open(images, "r") as fh:
         data = json.load(fh)
-    # Check if local sif exists
-    for image, uri in data["images"].items():
-        if sub_args.sif_cache:
-            sif = os.path.join(
-                sub_args.sif_cache,
-                "{}.sif".format(os.path.basename(uri).replace(":", "_")),
-            )
-            if not exists(sif):
-                # If local sif does not exist on in cache,
-                # print warning and default to pulling from
-                # URI in config/containers.json
-                print(
-                    'Warning: Local image "{}" does not exist in singularity cache'.format(
-                        sif
-                    ),
-                    file=sys.stderr,
-                )
-            else:
-                # Change pointer to image from Registry URI
-                # to local SIF
-                data["images"][image] = sif
-
-    # Same check as above, but for the versioned Cell Ranger
-    # tool images (cellranger, cellranger-arc, cellranger-atac),
-    # which are keyed by tool version rather than by image name.
-    for tool in ("cellranger", "cellranger-arc", "cellranger-atac"):
-        for tool_version, uri in data.get(tool, {}).items():
-            if sub_args.sif_cache:
-                sif = os.path.join(
-                    sub_args.sif_cache,
-                    "{}.sif".format(os.path.basename(uri).replace(":", "_")),
-                )
-                if not exists(sif):
-                    print(
-                        'Warning: Local image "{}" does not exist in singularity cache'.format(
-                            sif
-                        ),
-                        file=sys.stderr,
-                    )
-                else:
-                    # Change pointer to image from Registry URI
-                    # to local SIF
-                    data[tool][tool_version] = sif
+    # Include both named images and the versioned Cell Ranger tool images.
+    for section in ("images", "cellranger", "cellranger-arc", "cellranger-atac"):
+        images = data.get(section, {})
+        for name, uri in images.items():
+            images[name] = resolve_cached_image(uri, sub_args.sif_cache)
 
     config.update(data)
 
