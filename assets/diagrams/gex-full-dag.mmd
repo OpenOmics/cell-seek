@@ -1,0 +1,49 @@
+---
+config:
+  theme: base
+  htmlLabels: false
+  flowchart:
+    curve: basis
+    nodeSpacing: 24
+    rankSpacing: 50
+    wrappingWidth: 155
+  themeVariables:
+    background: "#ffffff"
+    fontFamily: "Arial, Helvetica, sans-serif"
+    fontSize: "15px"
+    primaryColor: "#f1f7fc"
+    primaryBorderColor: "#4272a0"
+    primaryTextColor: "#172b40"
+    lineColor: "#4b6178"
+    edgeLabelBackground: "#ffffff"
+---
+flowchart TD
+    accTitle: Full GEX workflow DAG
+    accDescr: FASTQs go through Cell Ranger count or existing Cell Ranger output is imported. Optional ambient correction feeds sample Seurat QC. Count outputs feed Cell Ranger summaries, cleanup and optional aggregation. All sample QC outputs feed project summaries and integration.
+
+    fastq["Paired FASTQs"] --> count["count"]
+    imported["Existing Cell Ranger sample directories"] --> outs["Cell Ranger sample outs/"]
+    count --> outs
+
+    outs -->|default matrix| qc["seuratQC"]
+    outs -->|SoupX| soupx["soupx"]
+    soupx --> qc
+    outs -->|CellBender| cb["cellbender"]
+    cb --> matrix["cellbenderMatrix"]
+    matrix --> qc
+    qc --> sampleReport["seuratQCReport"]
+    sampleReport --> sampleCopy["copySeuratQCReport"]
+
+    outs -->|all samples| countSummary["summaryFiles"]
+    outs --> cleanup["sampleCleanup"]
+    outs -.->|all samples and --aggregate| aggrCSV["aggregateCSV"]
+    aggrCSV --> aggr["aggregate"]
+    aggr --> aggrCleanup["aggregateCleanup"]
+
+    qc -->|all sample filter CSVs| filters["cellFilterSummary"]
+    qc -->|all sample RDS files| qcSummary["seuratQCSummaryReport"]
+    filters --> qcSummary
+    qcSummary --> qcCopy["copySeuratQCSummaryReport"]
+    qc -->|all sample RDS files| integrate["seuratIntegrate"]
+    integrate --> integrateReport["seuratIntegrateSummaryReport"]
+    integrateReport --> integrateCopy["copySeuratIntegrateSummaryReport"]
