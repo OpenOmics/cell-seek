@@ -25,6 +25,8 @@ library(stringr)
 library(cluster)
 
 option_list <- list(
+  make_option("--multiome", action = "store_true", default = FALSE,
+              help = "Use ARC peaks and per-barcode ATAC fragment metrics"),
   make_option(
     "--matrix",
     type = "character",
@@ -103,6 +105,7 @@ option_list <- list(
 )
 
 opt <- parse_args(OptionParser(option_list = option_list))
+if (opt$multiome) source("workflow/scripts/arcAtacInputs.R")
 
 # Expand output path to full absolute path
 if (!is.na(opt$output)) {
@@ -193,12 +196,19 @@ all_peaks <- GRangesList()
 for (i in 1:length(samples)) {
   cat(paste0("Loading sample ", samples[i], "...\n"))
 
-  counts <- Read10X_h5(matrix_paths[i])
-  cellranger_metrics <- read.csv(
-    file = barcode_paths[i],
-    header = TRUE,
-    row.names = 1
-  )
+  if (opt$multiome) {
+    arc <- read_arc_atac(matrix_paths[i], barcode_paths[i])
+    counts <- arc$counts
+    cellranger_metrics <- arc$metrics
+    rm(arc)
+  } else {
+    counts <- Read10X_h5(matrix_paths[i])
+    cellranger_metrics <- read.csv(
+      file = barcode_paths[i],
+      header = TRUE,
+      row.names = 1
+    )
+  }
 
   # Filter low-depth cells before creating ChromatinAssay
   cells_before <- nrow(cellranger_metrics)
@@ -560,6 +570,11 @@ for (sample in samples) {
         ignore.case=TRUE, value=TRUE
       )
 
+      if (opt$multiome) {
+        # One ARC filter CSV may contain thresholds for both assays.
+        metrics <- sub('_(high|low)$', '', threshold_columns, ignore.case=TRUE)
+        threshold_columns <- threshold_columns[metrics %in% colnames(seur[[]])]
+      }
       for (column in threshold_columns) {
         value <- thresh_orig[[column]]
         if (is.na(value) || trimws(as.character(value)) == "") next
@@ -1202,8 +1217,11 @@ d <- dist(coord, method = "euclidean")
 for (resolution in c(0.1, seq(0.2, 1.0, 0.2), 1.5, 2.0)) {
   seur <- FindClusters(seur, resolution = resolution)
 
+  clusters <- Idents(seur)
+  # A silhouette is defined for at least two clusters and fewer clusters than cells.
+  n_clusters <- length(unique(clusters))
+  if (n_clusters < 2 || n_clusters >= length(clusters)) next
   try({
-    clusters <- Idents(seur)
     sil <- silhouette(as.numeric(clusters), dist = d)
     write.csv(
       sil,

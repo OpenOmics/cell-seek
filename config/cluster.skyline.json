@@ -28,6 +28,11 @@
         "time": "0-08:00:00",
         "gres": "--gres=gpu:1"
     },
+    "cellbenderRNA": {
+        "threads": "1",
+        "mem": "64g",
+        "time": "0-04:00:00"
+    },
     "seuratQC": {
         "threads": "4",
         "mem": "250g",

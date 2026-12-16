@@ -975,7 +975,7 @@ def check_conditional_parameters(config):
         if ambient_method in ("soupx", "cellbender") and input_folders:
             for sample_dir in config["options"]["input"]:
                 if ambient_method == "soupx":
-                    validate_soupx_import(sample_dir)
+                    validate_soupx_import(sample_dir, config["options"]["pipeline"])
                 else:
                     validate_cellbender_import(sample_dir)
     except ValueError as e:
@@ -988,7 +988,7 @@ def check_conditional_parameters(config):
         "multi": ["7.1.0", "7.2.0", "8.0.1", "9.0.1", "10.0.0"],
         "vdj": ["7.1.0", "7.2.0", "8.0.1", "9.0.1", "10.0.0"],
         "atac": ["2.2.0"],
-        "multiome": ["2.1.0"],
+        "multiome": ["2.1.0", "2.2.0"],
     }
 
     # Check if compatible cellranger version is provided when required
@@ -1392,7 +1392,8 @@ def dryrun(
     ]
     try:
         with open(os.path.join(outdir, config)) as fh:
-            group_jobs = json.load(fh).get("options", {}).get("group_jobs") == "True"
+            options = json.load(fh).get("options", {})
+            group_jobs = options.get("group_jobs") == "True"
     except (OSError, ValueError):
         group_jobs = False
 
@@ -1410,9 +1411,15 @@ def dryrun(
         cmd += [
             "--cluster-config",
             os.path.join("config", cluster_json),
-            "--cluster",
-            "true",
         ]
+        overlay = os.path.join("config", "cluster.multiome.json")
+        if (
+            cluster_json == "cluster.json"
+            and options.get("pipeline") == "multiome"
+            and os.path.isfile(os.path.join(outdir, overlay))
+        ):
+            cmd += ["--cluster-config", overlay]
+        cmd += ["--cluster", "true"]
     try:
         dryrun_output = subprocess.check_output(
             cmd,

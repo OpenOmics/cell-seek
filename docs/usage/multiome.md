@@ -9,7 +9,7 @@ Setting up the cell-seek pipeline is fast and easy! In its most basic form, <cod
 
 ### 1.1 Use Case
 
-The ATAC pipeline should be used when gene expression and ATAC data were captured for the same cells and will be analyzed together. If the gene expression data and ATAC data were captured for different cells from the same sample, then they should be analyzed using the [GEX](gex.md) and [ATAC](atac.md) pipelines respectively.
+The multiome pipeline should be used when gene expression and ATAC data were captured for the same cells and will be analyzed together. If the gene expression data and ATAC data were captured for different cells from the same sample, then they should be analyzed using the [GEX](gex.md) and [ATAC](atac.md) pipelines respectively.
 
 A basic guideline of which pipeline should be used for different modalities can be found in the [synopsis section of the <code><b>run</b></code> documentation.](run.md#21-pipelines)
 
@@ -20,12 +20,14 @@ $ cell-seek run [--help] \
       [--dry-run] [--job-name JOB_NAME] [--mode {slurm,local}] \
       [--sif-cache SIF_CACHE] [--singularity-cache SINGULARITY_CACHE] \
       [--silent] [--threads THREADS] [--tmp-dir TMP_DIR] \
-      [--libraries LIBRARIES] 
+      [--libraries LIBRARIES] [--filter FILTER] [--metadata METADATA] \
+      [--ambient-rna-method {none,soupx,cellbender}] \
+      [--cellbender-settings {default,lower-lr}] [--aggregate {mapped,none}] \
       --input INPUT [INPUT ...] \
       --output OUTPUT \
       --pipeline multiome \
       --genome {hg38, ...} \
-      --cellranger {2.1.0}
+      --cellranger {2.1.0,2.2.0}
 ```
 
 The synopsis for each command shows its arguments and their usage. Optional arguments are shown in square brackets.
@@ -84,11 +86,11 @@ Each of the following arguments are required. Failure to provide a required argu
 > ***Example:*** `--genome hg38`
 
 ---  
-  `--cellranger {2.1.0}`
+  `--cellranger {2.1.0,2.2.0}`
 > **The version of Cell Ranger ARC to run.**   
 > *type: string*
 >   
-> This option specifies which version of Cell Ranger ARC to use when running the Multiome pipeline. Please select one of the following options: 2.1.0
+> This option specifies which version of Cell Ranger ARC to use when running the Multiome pipeline. Please select one of the following options: 2.1.0 or 2.2.0
 >
 > ***Example:*** `--cellranger 2.1.0`
 
@@ -106,7 +108,7 @@ The following arguments are only required when FastQ files are used as input. Th
 > ```
 > Name,Flowcell,Sample,Type
 > IL15_LNs,H7CNNBGXG,IL15_LNs,Gene Expression
-> IL15_LNs,H7CT7BGXG,IL15_LNs_BC,Antibody Capture
+> IL15_LNs,H7CT7BGXG,IL15_LNs_ATAC,Chromatin Accessibility
 > ```
 
 > *Where:*
@@ -120,6 +122,30 @@ The following arguments are only required when FastQ files are used as input. Th
 >
 > ***Example:*** `--libraries libraries.csv`
 
+
+### Downstream analysis
+
+Each ARC capture produces a Seurat RNA object under `seurat/<sample>/`, a QC report under `finalreport/seurat/`, and a Signac peak QC report under `scATAC_analysis/<sample>/`. Across captures, `Project_Cell_Filters.csv` summarizes RNA filtering and `scATAC_analysis/cohort/Cohort_QC_Report.html` summarizes ATAC QC on a common peak set. Runs with two or more captures also produce a Seurat RNA integration object and summary reports. RNA and ATAC filtering are independent.
+
+For FASTQs, the library sheet's `Name` identifies the capture. For imported counts, supply each sample directory containing its original ARC `outs/`. Default QC uses the filtered feature matrix in HDF5 format, the indexed ATAC fragments, per-barcode metrics, summary CSV, and web summary.
+
+| Option | Multiome behavior |
+| --- | --- |
+| `--filter cutoffs.csv` | Supply a `Sample` column and any RNA or ATAC cutoff columns, such as `nFeature_RNA_low` and `TSS.enrichment_low`. Each analysis applies thresholds for its available metrics. |
+| `--metadata samples.csv` | Attach sample-level columns to both Seurat and Signac objects using the capture name. |
+| `--ambient-rna-method soupx` | Correct RNA counts using the raw and filtered ARC HDF5 matrices (or a complete MEX pair for imported counts) and ARC's `analysis/clustering/gex/gene_expression_graphclust/clusters.csv`. |
+| `--ambient-rna-method cellbender` | Extract gene expression from `raw_feature_bc_matrix.h5` before GPU inference. Supports `--cellbender-settings default` or `lower-lr`. |
+| `--aggregate mapped` or `--aggregate none` | Run ARC aggregation for two or more captures using `gex_molecule_info.h5`, indexed fragments, and per-barcode metrics. `mapped` selects ARC depth normalization. Results are under `AggregateDatasets/outs/`. |
+
+To run downstream QC on existing ARC counts, point `--input` at the capture directories and choose a fresh output directory.
+
+```bash
+./cell-seek run --pipeline multiome --genome hg38 --cellranger 2.1.0 \
+    --input /data/project/CaptureA /data/project/CaptureB \
+    --output /data/project/multiome-qc --mode slurm
+```
+
+Ambient correction is optional and feeds only the RNA analysis. Use it in a separate run from aggregation. CellBender requires a GPU and the default scratch configuration in Slurm mode.
 
 ### 2.3 Orchestration Options
 

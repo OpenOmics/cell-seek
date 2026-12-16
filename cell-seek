@@ -566,15 +566,15 @@ def parsed_arguments(name, description):
                                 ATAC, ARC, GEX, CITE, or MULTI.
                                 Please select one of the following options:
                                 GEX, CITE, MULTI: 7.1.0, 7.2.0, 8.0.1, 9.0.1, 10.0.0
-                                ARC: 2.1.0
+                                ARC: 2.1.0, 2.2.0
                                 ATAC: 2.2.0
                                   Example: --cellranger 7.1.0
         {3}{4}Analysis options:{5}
           --ambient-rna-method {{none,soupx,cellbender}}
                                 Optional ambient RNA correction (default: none).
-                                SoupX requires GEX-only inputs with raw/filtered
+                                GEX and multiome support RNA correction. SoupX uses raw/filtered
                                 v3 matrices and graph clusters. Omit --aggregate.
-                                CellBender requires GEX raw H5 and a GPU; omit
+                                CellBender requires a raw H5 and a GPU; omit
                                 --aggregate. With --mode slurm (Biowulf or Skyline),
                                 a GPU is requested from the scheduler automatically;
                                 also omit --tmp-dir. With --mode local, a GPU must
@@ -598,7 +598,7 @@ def parsed_arguments(name, description):
                                 is generally not needed, but it can be used to generate a
                                 Loupe Browser file for interactive exploration of the data.
                                 To run Cell Ranger aggregate, please select one of the 
-                                following options: mapped, none.
+                                following options: mapped, none. Multiome maps mapped to ARC depth.
                                   Example: --aggregate mapped
           --libraries LIBRARIES
                                 Libraries file. A CSV file containing information about
@@ -798,7 +798,7 @@ def parsed_arguments(name, description):
                                 and the name of each metric that will be filtered along with
                                 if it is the high or low threshold for that metric. Each row
                                 is then the entries for each sample that the manual thresholds
-                                will be applied. For GEX, CITE, multi, and ATAC, numeric values
+                                will be applied. For GEX, CITE, multi, multiome, and ATAC, numeric values
                                 override individual automatic 3 MAD thresholds. Missing
                                 columns, blank or NA values, and samples absent from the
                                 CSV use automatic defaults. Without a file, all
@@ -808,7 +808,7 @@ def parsed_arguments(name, description):
                                 Values equal to a cutoff pass that criterion.
                                 ATAC uses the same CSV for individual and cohort QC;
                                 automatic defaults are calculated separately per sample
-                                in each analysis. This flag applies to GEX, CITE, multi, and ATAC projects.
+                                in each analysis. This flag applies to GEX, CITE, multi, multiome, and ATAC projects.
                                   Here is an example filter.csv file:
                                     Sample,nFeature_RNA_low,nFeature_RNA_high,percent.mito_high
                                     sample1,500,6000,15
@@ -838,7 +838,7 @@ def parsed_arguments(name, description):
                                 no file is provided then no metadata will be added to the
                                 samples. If a cell is left blank for a sample then the metadata
                                 column for that sample would be an empty string. This flag is
-                                currently only applicable when dealing with GEX projects.
+                                currently applicable to GEX and multiome QC.
                                   Here is an example metadata.csv file:
                                     Sample,Type,batch
                                     sample1,tumor,1
