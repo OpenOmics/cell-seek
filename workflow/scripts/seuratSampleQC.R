@@ -30,10 +30,15 @@ option_list <- list(
 
 opt <- parse_args(OptionParser(option_list=option_list))
 
-data <- Read10X(opt$datapath)
-if (opt$multiome && opt$`matrix-source` == "cellranger") {
-  if (!"Gene Expression" %in% names(data)) stop("ARC matrix is missing Gene Expression features")
-  data <- data[["Gene Expression"]]
+if (opt$multiome && endsWith(opt$datapath, ".h5")) {
+  source("workflow/scripts/arcRnaInputs.R")
+  data <- read_arc_rna_h5(opt$datapath, gene_symbols = TRUE)$counts
+} else {
+  data <- Read10X(opt$datapath)
+  if (opt$multiome && opt$`matrix-source` == "cellranger") {
+    if (!"Gene Expression" %in% names(data)) stop("ARC matrix is missing Gene Expression features")
+    data <- data[["Gene Expression"]]
+  }
 }
 
 seur <- CreateSeuratObject(counts=data, project = opt$project)

@@ -71,17 +71,30 @@ def validate_ambient_options(options):
     return method
 
 
-def soupx_inputs(outs, pipeline="gex"):
+def arc_gex_clusters(outs):
+    gex = Path(outs) / "analysis" / "clustering" / "gex"
+    clusters = gex / "gene_expression_graphclust" / "clusters.csv"
+    legacy = gex / "graphclust" / "clusters.csv"
+    return str(legacy if not clusters.is_file() and legacy.is_file() else clusters)
+
+
+def soupx_inputs(outs, pipeline="gex", imported=False):
     outs = Path(outs)
+    if pipeline == "multiome":
+        matrices = [outs / f"{kind}_feature_bc_matrix.h5" for kind in ("raw", "filtered")]
+        if imported and not all(path.is_file() for path in matrices):
+            mex = [outs / f"{kind}_feature_bc_matrix" / name
+                   for kind in ("raw", "filtered") for name in MATRIX_FILES]
+            if all(path.is_file() for path in mex):
+                matrices = mex
+        return [str(path) for path in matrices] + [arc_gex_clusters(outs)]
     # These are the two GEX graph-clustering layouts supported by SoupX 1.6.2.
     modern = outs / "analysis" / "clustering" / "gene_expression_graphclust"
     legacy = outs / "analysis" / "clustering" / "graphclust"
     # Partial outputs must match the modern paths declared by the count rule.
     # Preserve SoupX's modern-directory precedence when both layouts exist.
     cluster_dir = modern
-    if pipeline == "multiome":
-        cluster_dir = outs / "analysis" / "clustering" / "gex" / "graphclust"
-    elif not modern.is_dir() and (legacy / "clusters.csv").is_file():
+    if not modern.is_dir() and (legacy / "clusters.csv").is_file():
         cluster_dir = legacy
     return [
         str(outs / matrix / name)
@@ -92,7 +105,7 @@ def soupx_inputs(outs, pipeline="gex"):
 
 def validate_soupx_import(sample_dir, pipeline="gex"):
     sample_dir = Path(sample_dir)
-    missing = [p for p in soupx_inputs(sample_dir / "outs", pipeline)
+    missing = [p for p in soupx_inputs(sample_dir / "outs", pipeline, imported=True)
                if not Path(p).is_file()]
     if missing:
         raise ValueError("SoupX sample '{}': missing required input(s): {}".format(

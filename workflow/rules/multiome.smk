@@ -2,7 +2,7 @@
 import csv
 from shlex import quote
 from textwrap import dedent
-from scripts.ambient import CELLBENDER_SETTINGS, MATRIX_FILES, soupx_inputs, cellbender_input
+from scripts.ambient import CELLBENDER_SETTINGS, MATRIX_FILES, arc_gex_clusters, soupx_inputs, cellbender_input
 
 arc_outs = join(workpath, "{sample}", "outs")
 imported_arc = all(os.path.isdir(path) for path in inputs)
@@ -71,13 +71,6 @@ def count_bam(wildcards):
 # Imported ARC outputs are external inputs. A missing file must never
 # schedule count or remove intermediates through the sample symlink.
 if not imported_arc:
-    extra_ambient_inputs = []
-    if ambient_rna_method == "soupx":
-        extra_ambient_inputs = [path for path in soupx_inputs(arc_outs, pipeline)
-                                if os.path.dirname(path) != join(arc_outs, "filtered_feature_bc_matrix")]
-    elif ambient_rna_method == "cellbender":
-        extra_ambient_inputs = [cellbender_input(arc_outs)]
-
     rule librariesCSV:
         input: libraries
         output:
@@ -105,8 +98,8 @@ if not imported_arc:
             fragments = join(arc_outs, "atac_fragments.tsv.gz"),
             fragment_index = join(arc_outs, "atac_fragments.tsv.gz.tbi"),
             barcodes = join(arc_outs, "per_barcode_metrics.csv"),
-            rna = [join(arc_outs, "filtered_feature_bc_matrix", name) for name in MATRIX_FILES],
-            ambient = extra_ambient_inputs,
+            raw = [cellbender_input(arc_outs)] if ambient_rna_method in ("soupx", "cellbender") else [],
+            clusters = [arc_gex_clusters(arc_outs)] if ambient_rna_method == "soupx" else [],
             molecules = [join(arc_outs, "gex_molecule_info.h5")] if aggregate_arc else []
         log:
             err = "run_{sample}_10x_cellranger_count.err",
@@ -116,27 +109,40 @@ if not imported_arc:
             prefix = "{sample}",
             reference = config["references"][genome]["arc_ref"],
             introns = count_introns,
-            createbam = count_bam
+            createbam = count_bam,
+            sample_dir = join(workpath, "{sample}"),
+            prepare_script = join("workflow", "scripts", "prepare_arc_count.py")
         container: config["cellranger-arc"][CELLRANGER]
         shell:
             """
-            # Remove output directory
-            # prior to running cellranger
-            if [ -d '{params.prefix}' ]; then
-                if ! [ -f '{output.html}' ]; then
-                    rm -rf '{params.prefix}/'
-                    cellranger-arc count \\
-                        --id={params.prefix} \\
-                        --reference={params.reference} \\
-                        --libraries={input.lib} {params.introns} {params.createbam} \\
-                    2>{log.err} 1>{log.log}
+            arc_python="$CELLRANGER_HOME/external/anaconda/bin/python3"
+            "$arc_python" {params.prepare_script:q} {params.sample_dir:q} {output:q}
+            arc_limits=()
+            if [[ -n "${{SLURM_CPUS_PER_TASK:-}}" ]]; then
+                arc_limits+=(--localcores "$SLURM_CPUS_PER_TASK")
+            fi
+            mem_mib=${{SLURM_MEM_PER_NODE:-0}}
+            if (( mem_mib == 0 && ${{SLURM_MEM_PER_CPU:-0}} > 0 )); then
+                mem_mib=$((SLURM_MEM_PER_CPU * ${{SLURM_CPUS_PER_TASK:-1}}))
+            fi
+            if (( mem_mib > 0 )); then
+                # Reserve 10% for the container and other job processes.
+                mem_gib=$((mem_mib * 9 / (10 * 1024)))
+                if (( mem_gib < 1 )); then
+                    echo "ARC requires at least 1 GiB after reserving memory headroom." >&2
+                    exit 1
                 fi
-            else
-                cellranger-arc count \\
-                    --id={params.prefix} \\
-                    --reference={params.reference} \\
-                    --libraries={input.lib} {params.introns} {params.createbam} \\
-                2>{log.err} 1>{log.log}
+                arc_limits+=(--localmem "$mem_gib")
+            fi
+            cellranger-arc count "${{arc_limits[@]}}" \\
+                --id={params.prefix} \\
+                --reference={params.reference} \\
+                --libraries={input.lib} {params.introns} {params.createbam} \\
+            2>{log.err} 1>{log.log}
+            if ! test -s {output.html:q}; then
+                tail -n 20 {log.log:q} >&2
+                echo "ARC count ended without its web summary. See {log.log} and {log.err}." >&2
+                exit 1
             fi
             """
 
@@ -248,18 +254,20 @@ if len(arc_samples) > 1:
         join(workpath, "finalreport", "seurat", "Integrate_Overview_Report.html"),
     ]
 
-def seurat_qc_matrix_dir(wildcards):
+def seurat_qc_matrix_path(wildcards):
     if ambient_rna_method in ("soupx", "cellbender"):
         return join(workpath, ambient_rna_method, wildcards.sample, "filtered_feature_bc_matrix")
-    return join(workpath, wildcards.sample, "outs", "filtered_feature_bc_matrix")
+    return join(workpath, wildcards.sample, "outs", "filtered_feature_bc_matrix.h5")
 
 
 def seurat_qc_matrix_inputs(wildcards):
-    return [join(seurat_qc_matrix_dir(wildcards), name) for name in MATRIX_FILES]
+    path = seurat_qc_matrix_path(wildcards)
+    return [path] if path.endswith(".h5") else [join(path, name) for name in MATRIX_FILES]
 
 
 def soupx_rule_inputs(wildcards):
-    return soupx_inputs(join(workpath, wildcards.sample, "outs"), pipeline)
+    *matrices, clusters = soupx_inputs(join(workpath, wildcards.sample, "outs"), pipeline, imported=imported_arc)
+    return {"matrices": matrices, "clusters": clusters}
 
 
 def seuratQCSummarySamples(wildcards):
@@ -271,7 +279,7 @@ def seuratQCSummarySamples(wildcards):
 
 rule soupx:
     input:
-        soupx_rule_inputs
+        unpack(soupx_rule_inputs)
     output:
         matrix = join(workpath, "soupx", "{sample}", "filtered_feature_bc_matrix", "matrix.mtx.gz"),
         barcodes = join(workpath, "soupx", "{sample}", "filtered_feature_bc_matrix", "barcodes.tsv.gz"),
@@ -286,6 +294,7 @@ rule soupx:
     group: "seuratQC" if group_jobs else None
     params:
         rname = "soupx",
+        h5_flag = lambda wildcards, input: "--arc-h5" if input.matrices[0].endswith(".h5") else "",
         script = join("workflow", "scripts", "soupx.R"),
         outs = join(workpath, "{sample}", "outs"),
         outdir = join(workpath, "soupx", "{sample}"),
@@ -294,7 +303,7 @@ rule soupx:
     shell:
         """
         Rscript {params.script:q} --outs {params.outs:q} --output {params.outdir:q} \\
-            --sample {wildcards.sample:q} --commit {params.commit:q} --multiome \\
+            --sample {wildcards.sample:q} --commit {params.commit:q} --multiome {params.h5_flag} --clusters {input.clusters:q} \\
             > {log:q} 2>&1
         """
 
@@ -391,7 +400,7 @@ rule seuratQC:
         rname = "seuratQC",
         sample = "{sample}",
         outdir = join(workpath, "seurat", "{sample}"),
-        data = seurat_qc_matrix_dir,
+        data = seurat_qc_matrix_path,
         matrix_source = ambient_rna_method if ambient_rna_method != "none" else "cellranger",
         seurat = join("workflow", "scripts", "seuratSampleQC.R"),
         filter = "" if filter_file == "None" else "--filterfile " + quote(filter_file),

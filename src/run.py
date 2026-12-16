@@ -1392,7 +1392,8 @@ def dryrun(
     ]
     try:
         with open(os.path.join(outdir, config)) as fh:
-            group_jobs = json.load(fh).get("options", {}).get("group_jobs") == "True"
+            options = json.load(fh).get("options", {})
+            group_jobs = options.get("group_jobs") == "True"
     except (OSError, ValueError):
         group_jobs = False
 
@@ -1410,9 +1411,15 @@ def dryrun(
         cmd += [
             "--cluster-config",
             os.path.join("config", cluster_json),
-            "--cluster",
-            "true",
         ]
+        overlay = os.path.join("config", "cluster.multiome.json")
+        if (
+            cluster_json == "cluster.json"
+            and options.get("pipeline") == "multiome"
+            and os.path.isfile(os.path.join(outdir, overlay))
+        ):
+            cmd += ["--cluster-config", overlay]
+        cmd += ["--cluster", "true"]
     try:
         dryrun_output = subprocess.check_output(
             cmd,

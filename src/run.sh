@@ -271,6 +271,11 @@ function submit(){
           elif [[ ${6#\'} != /lscratch* ]]; then
             CLUSTER_OPTS="sbatch --cpus-per-task {cluster.threads} -p {cluster.partition} -t {cluster.time} --mem {cluster.mem} --job-name={name} -e $SLURM_DIR/slurm-%j_{name}.out -o $SLURM_DIR/slurm-%j_{name}.out"
           fi
+          CLUSTER_CONFIG_ARGS=(--cluster-config "$3/$CLUSTER_JSON")
+          if [[ $CLUSTER_JSON == config/cluster.json && -f "$3/config/cluster.multiome.json" ]] &&
+             grep -Eq '"pipeline"[[:space:]]*:[[:space:]]*"multiome"' "$3/config.json"; then
+            CLUSTER_CONFIG_ARGS+=(--cluster-config "$3/config/cluster.multiome.json")
+          fi
           # Singularity/Apptainer only exposes the NVIDIA driver and CUDA
           # libraries inside the container when launched with "--nv"; a
           # host-side gres=gpu SLURM allocation alone is not enough.
@@ -299,7 +304,7 @@ set -euo pipefail
 snakemake --latency-wait 120 -s "$3/workflow/Snakefile" -d "$3" \\
   --use-singularity --singularity-args "${NV_ARG}-B $4" \\
   --use-envmodules --configfile="$3/config.json" \\
-  --printshellcmds --cluster-config "$3/$CLUSTER_JSON" \\
+  --printshellcmds $(printf '%q ' "${CLUSTER_CONFIG_ARGS[@]}") \\
   --cluster "${CLUSTER_OPTS}" --keep-going --restart-times 3 -j 500 \\
   --rerun-incomplete --stats "$3/logfiles/runtime_statistics.json" \\
   --keep-remote --local-cores 14 2>&1
