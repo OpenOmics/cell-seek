@@ -127,13 +127,13 @@ The following arguments are only required when FastQ files are used as input. Th
 
 Each ARC capture produces a Seurat RNA object under `seurat/<sample>/`, a QC report under `finalreport/seurat/`, and a Signac peak QC report under `scATAC_analysis/<sample>/`. Across captures, `Project_Cell_Filters.csv` summarizes RNA filtering and `scATAC_analysis/cohort/Cohort_QC_Report.html` summarizes ATAC QC on a common peak set. Runs with two or more captures also produce a Seurat RNA integration object and summary reports. RNA and ATAC filtering are independent.
 
-For FASTQs, the library sheet's `Name` identifies the capture. For imported counts, supply each sample directory containing its original ARC `outs/`. Default QC uses the filtered feature matrix in both MEX and HDF5 formats, the indexed ATAC fragments, per-barcode metrics, summary CSV, and web summary.
+For FASTQs, the library sheet's `Name` identifies the capture. For imported counts, supply each sample directory containing its original ARC `outs/`. Default QC uses the filtered feature matrix in HDF5 format, the indexed ATAC fragments, per-barcode metrics, summary CSV, and web summary.
 
 | Option | Multiome behavior |
 | --- | --- |
 | `--filter cutoffs.csv` | Supply a `Sample` column and any RNA or ATAC cutoff columns, such as `nFeature_RNA_low` and `TSS.enrichment_low`. Each analysis applies thresholds for its available metrics. |
 | `--metadata samples.csv` | Attach sample-level columns to both Seurat and Signac objects using the capture name. |
-| `--ambient-rna-method soupx` | Correct RNA counts using raw and filtered MEX matrices and ARC's `analysis/clustering/gex/graphclust/clusters.csv`. |
+| `--ambient-rna-method soupx` | Correct RNA counts using the raw and filtered ARC HDF5 matrices (or a complete MEX pair for imported counts) and ARC's `analysis/clustering/gex/gene_expression_graphclust/clusters.csv`. |
 | `--ambient-rna-method cellbender` | Extract gene expression from `raw_feature_bc_matrix.h5` before GPU inference. Supports `--cellbender-settings default` or `lower-lr`. |
 | `--aggregate mapped` or `--aggregate none` | Run ARC aggregation for two or more captures using `gex_molecule_info.h5`, indexed fragments, and per-barcode metrics. `mapped` selects ARC depth normalization. Results are under `AggregateDatasets/outs/`. |
 
