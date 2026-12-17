@@ -1,0 +1,92 @@
+---
+title: "Preliminary Cell Type Prediction for Sample `r params$sample`"
+subtitle: "Azimuth Mouse PanSci"
+date: '`r Sys.Date()`'
+output:
+    rmdformats::robobook:
+        lightbox: true
+        number_sections: true
+        gallery: true
+        code-fold: true
+        toc_depth: 3
+params:
+  workdir: seurat
+  sample: sample
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message=FALSE, warning = FALSE, results='asis')
+options(knitr.graphics.error = FALSE)
+```
+
+```{r Packages, message=FALSE}
+library(knitr)
+library(stringr)
+library(dplyr)
+library(base64enc)
+library(xfun)
+# library(kableExtra)
+# library(scater)
+```
+
+```{r Input, include=FALSE}
+seuratdir <- params$seuratdir
+```
+
+```{r, include=FALSE}
+# Init Step to make sure that the dependencies are loaded
+htmltools::tagList(DT::datatable(matrix(c(1, 2, 3, 4), 2), extensions='Buttons', options=list(dom='lBfrtip', buttons = c('copy', 'csv', 'excel'), lengthMenu = list(c(10,25,50,-1), c(10,25,50,"All")))))
+
+```
+Initial cell type prediction was run on the sample using the PanSci mouse reference^[1](#ref1)^ available in Azimuth.^[2](#ref2)^ The pre-processed sample was used and annotated using Azimuth in R. This data set model was trained on data for cell types from 14 different tissues obtained from three mouse strains. However, it is still just a first-pass prediction and may be missing cell types and would need further evaluation and refinement.
+
+# UMAP {.tabset .tabset-pills -}
+```{r, results='asis'}
+cat("## Grouped {-}\n\n")
+cat(sprintf("![UMAP plot coloring by predicted cell type](%s)\n\n", file.path(params$workdir, 'UMAP_RNA_predicted.Main_cell_type.png')))
+
+cat("## Highlight {-}\n\n")
+cat(sprintf("![UMAP plot highlighting the cells by predicted cell type](%s)\n\n", file.path(params$workdir, 'UMAP_RNA_predicted.Main_cell_type_HighlightCellTypes.png')))
+```
+
+# Cell Count
+```{r, results='asis'}
+data <- read.csv(file.path(params$workdir, 'predicted.Main_cell_type_Count.csv'))
+colnames(data) <- c('Cell Type', 'Count')
+htmltools::tagList(DT::datatable(data, extensions='Buttons', rownames = FALSE, options=list(dom='lBfrtip', buttons = c('copy', 'csv', 'excel'), lengthMenu = list(c(10,25,50,-1), c(10,25,50,"All")))))
+```
+
+# Prediction Score {.tabset .tabset-pills}
+
+The prediction score for each cell corresponds to the confidence score for each annotation. A higher score indicates that a higher proportion of reference cells near the query cell had the same label.
+
+## Violin Plot {-}
+```{r, results='asis'}
+cat(sprintf("![Violin plot showing the prediction score by cell type](%s)\n\n", file.path(params$workdir, 'CellScoreViolinPlot_predicted.Main_cell_type.png')))
+```
+
+## Feature Plot {-}
+```{r, results='asis'}
+cat(sprintf("![UMAP plot showing the prediction score](%s)\n\n", file.path(params$workdir, "FeaturePlot_predicted.Main_cell_type.score.png")))
+```
+
+# Mapping Score
+
+The mapping score corresponds with how well the query cell mapped to the reference dataset. A low score indicates that the query cell is may not be well represented in the reference.
+
+```{r, results='asis'}
+cat(sprintf("![UMAP plot showing the mapping score](%s)\n\n", file.path(params$workdir, "FeaturePlot_mapping.score.png")))
+```
+
+
+# Session Info
+```{r Session Info, comment='', results='markup', attr.output='style="max-height: 500px;"'}
+cat(readLines(file.path(params$workdir, 'celltyping_sessionInfo.txt')), sep="\n")
+```
+
+# References
+
+##### 1. Zhang, Z., Schaefer, C., Jiang, W., Lu, Z., Lee, J., Sziraki, A., Abdulraouf, A., Wick, B., Haeussler, M., Li, Z., Molla, G., Satija, R., Zhou, W., & Cao, J. (2025). A panoramic view of cell population dynamics in mammalian aging. Science, 387(6731), eadn3949. https://doi.org/10.1126/science.adn3949 {#ref1 -}
+
+##### 2. Hao, Y., Hao, S., Andersen-Nissen, E., Mauck, W. M., Zheng, S., Butler, A., Lee, M. J., Wilk, A. J., Darby, C., Zager, M., Hoffman, P., Stoeckius, M., Papalexi, E., Mimitou, E. P., Jain, J., Srivastava, A., Stuart, T., Fleming, L. M., Yeung, B., … Satija, R. (2021). Integrated analysis of multimodal single-cell data. Cell, 184(13), 3573-3587.e29. https://doi.org/10.1016/j.cell.2021.04.048 {#ref2 -}
+

@@ -55,6 +55,18 @@ pipeline_output += expand(
 )
 
 
+AZIMUTH_SPECIES = ""
+if genome in ['hg38', 'hg2024', 'mm10', 'mm2024']:
+    AZIMUTH_SPECIES = "Human" if genome in ['hg38', 'hg2024'] else  "Mouse"
+    pipeline_output += expand(
+        join(workpath, "finalreport", "azimuth", "{sample}_Azimuth_" + AZIMUTH_SPECIES + "_Report.html"),
+        sample=samples
+    )
+    if len(samples) > 1:
+        pipeline_output += [join(workpath, "finalreport", "azimuth", "Azimuth_Summary_Report.html")]
+        pipeline_output += [join(workpath, "azimuth", "Combined_Metadata.csv")]
+
+
 # Rules to run when more than one sample is present
 # Seurat summary QC report
 if len(samples) > 1:
@@ -185,13 +197,38 @@ def metadataFile(wildcards):
     else:
         return(f"--metadata {METADATA_FILE}")
 
-
 def seuratQCSummarySamples(wildcards):
     """
     Wrapper to return the sample list into an R friendly input format
     """
     return("c('{}')".format("','".join(samples)))
     #"','".join(samples)
+
+def azimuthAllOutput(wildcards=""):
+    """
+    Wrapper to return the list of azimuth output files dependent upon reference genome
+    """
+    pipeline_output = []
+    if genome in ['hg38', 'hg2024']:
+        pipeline_output += expand(
+            join(workpath, "azimuth", "{sample}", "azimuth_human_metadata.csv"),
+            sample=samples
+        )
+    elif genome in ['mm10', 'mm2024']:
+        pipeline_output += expand(
+            join(workpath, "azimuth", "{sample}", "azimuth_mouse_metadata.csv"),
+            sample=samples
+        )
+    return(pipeline_output)
+
+def azimuthOutput(wildcards=""):
+    """
+    Wrapper to return the list of azimuth output files dependent upon reference genome
+    """
+    if genome in ['hg38', 'hg2024']:
+        return(join(workpath, "azimuth", wildcards.sample, f"{wildcards.sample}_Azimuth_Human_Report.html"))
+    elif genome in ['mm10', 'mm2024']:
+        return(join(workpath, "azimuth", wildcards.sample, f"{wildcards.sample}_Azimuth_Mouse_Report.html"))
 
 
 count_ambient_outputs = []
@@ -564,3 +601,153 @@ rule copySeuratIntegrateSummaryReport:
     """
     cp {input.report} {output.report}
     """
+
+rule azimuth_human:
+  input:
+    rds = join(workpath, "seurat", "{sample}", "seur_cluster.rds")
+  output:
+    #rds = join(workpath, "azimuth", "{sample}", "seur_cluster_azimuth.rds"),
+    metadata = join(workpath, "azimuth", "{sample}", "azimuth_human_metadata.csv")
+  log:
+    log = join(workpath, "azimuth", "{sample}", "azimuth_human.log")
+  params:
+    rname = "azimuth_human",
+    script = join(workpath, "workflow", "scripts", "azimuth_human_celltyping.R"),
+    outdir = join(workpath, "azimuth", "{sample}"),
+    rlibs = config["r_libs"]["ext"]
+  container: config["images"]["azimuth"]
+  shell:
+    """
+    Rscript {params.script} \\
+        --rds {input.rds} \\
+        --metadata {output.metadata} \\
+        --workdir {params.outdir} \\
+        > {log}
+    """
+
+rule azimuth_mouse:
+    input:
+        rds = join(workpath, "seurat", "{sample}", "seur_cluster.rds")
+    output:
+        #rds = join(workpath, "azimuth", "{sample}", "seur_cluster_azimuth_mouse.rds"),
+        metadata = join(workpath, "azimuth", "{sample}", "azimuth_mouse_metadata.csv")
+    log:
+        join(workpath, "azimuth", "{sample}", "azimuth.log")
+    params:
+        rname = "azimuth_mouse",
+        outdir = join(workpath, "azimuth", "{sample}"),
+        script = join("workflow", "scripts", "azimuth_mouse_celltyping.R"),
+        reference = config["references"][genome]["azimuth_pansci"],
+        rlibs = config["r_libs"]["ext"]
+    container: config["images"]["azimuth"]
+    shell:
+        """
+        Rscript {params.script} \\
+            --rds {input.rds} \\
+            --metadata {output.metadata} \\
+            --workdir {params.outdir} \\
+            --ref {params.reference} \\
+            > {log}
+        """
+
+rule azimuth_human_report:
+  input:
+    rds = join(workpath, "azimuth", "{sample}", "azimuth_human_metadata.csv")
+  output:
+    report = join(workpath, "azimuth", "{sample}", "{sample}_Azimuth_Human_Report.html")
+  params:
+    rname = "azimuth_human_report",
+    script = join(workpath, "workflow", "scripts", "AzimuthPanHumanPyReport.Rmd"),
+    outdir = join(workpath, "azimuth", "{sample}"),
+    sample = "{sample}",
+    tmpdir = tmpdir,
+  container: config["images"]["r_base"]
+  shell:
+        """
+        mkdir -p {params.tmpdir}
+        workdir=$(mktemp -d "{params.tmpdir}/seuratQCReport.{params.sample}.XXXXXX")
+        cd "$workdir"
+        cp {params.script} ./{params.sample}.Rmd
+        R -e "rmarkdown::render('{params.sample}.Rmd', params=list(workdir='{params.outdir}', sample='{params.sample}'), output_file='{output.report}')"
+        """
+
+rule azimuth_mouse_report:
+  input:
+    rds = join(workpath, "azimuth", "{sample}", "azimuth_mouse_metadata.csv")
+  output:
+    report = join(workpath, "azimuth", "{sample}", "{sample}_Azimuth_Mouse_Report.html")
+  params:
+    rname = "azimuth_mouse_report",
+    script = join(workpath, "workflow", "scripts", "AzimuthPanSciMouseReport.Rmd"),
+    outdir = join(workpath, "azimuth", "{sample}"),
+    sample = "{sample}",
+    tmpdir = tmpdir,
+  container: config["images"]["r_base"]
+  shell:
+        """
+        mkdir -p {params.tmpdir}
+        workdir=$(mktemp -d "{params.tmpdir}/seuratQCReport.{params.sample}.XXXXXX")
+        cd "$workdir"
+        cp {params.script} ./{params.sample}.Rmd
+        R -e "rmarkdown::render('{params.sample}.Rmd', params=list(workdir='{params.outdir}', sample='{params.sample}'), output_file='{output.report}')"
+        """
+
+rule azimuthSummaryReport:
+    input:
+        azimuthAllOutput
+    output:
+        report = join(workpath, "azimuth", "Azimuth_Summary_Report.html")
+    params:
+        rname = "azimuthSummaryReport",
+        workdir = join(workpath, "azimuth"),
+        genome = genome,
+        script = join(workpath, "workflow", "scripts", "azimuthSummaryReport.Rmd")
+    container: config["images"]["r_base"]
+    shell:
+        """
+        R -e "rmarkdown::render('{params.script}', params=list(workdir='{params.workdir}', reference='{params.genome}'), output_file='{output.report}')"
+        """
+
+rule azimuthCombineMetadata:
+    input:
+        azimuthAllOutput
+    output:
+        metadata = join(workpath, "azimuth", "Combined_Metadata.csv")
+    params:
+        rname = "azimuthCombineMetadata",
+        metadata = ','.join(azimuthAllOutput()),
+        script = join(workpath, "workflow", "scripts", "azimuth_combine_metadata.R")
+    container: config["images"]["r_base"]
+    shell:
+        """
+        Rscript {params.script} \\
+            --metadatafiles {params.metadata} \\
+            --output {output.metadata}
+        """
+
+if genome in ['hg38', 'hg2024', 'mm10', 'mm2024']:
+        rule copyAzimuthReport:
+            input:
+                    report = azimuthOutput
+            output:
+                    report = join(workpath, "finalreport", "azimuth", "{sample}_Azimuth_" + AZIMUTH_SPECIES + "_Report.html")
+            params:
+                    rname = "copyAzimuthReport",
+                    outdir = join(workpath, "finalreport", "azimuth")
+            shell:
+                    """
+                    cp {input.report:q} {output.report:q}
+                    """
+        
+        rule copyAzimuthSummaryReport:
+            input:
+                    report = join(workpath, "azimuth", "Azimuth_Summary_Report.html")
+            output:
+                    report = join(workpath, "finalreport", "azimuth", "Azimuth_Summary_Report.html")
+            params:
+                    rname = "copyAzimuthSummaryReport",
+                    outdir = join(workpath, "finalreport", "azimuth")
+            shell:
+                    """
+                    cp {input.report:q} {output.report:q}
+                    """
