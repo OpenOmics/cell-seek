@@ -637,7 +637,7 @@ rule azimuth_mouse:
         rname = "azimuth_mouse",
         outdir = join(workpath, "azimuth", "{sample}"),
         script = join("workflow", "scripts", "azimuth_mouse_celltyping.R"),
-        reference = config["references"][genome]["azimuth_pansci"],
+        reference = lambda wildcards: config["references"][genome]["azimuth_pansci"],
         rlibs = config["r_libs"]["ext"]
     container: config["images"]["azimuth"]
     shell:
