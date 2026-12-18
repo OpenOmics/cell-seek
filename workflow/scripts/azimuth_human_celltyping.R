@@ -56,7 +56,7 @@ legend_dim <- function(plot) {
 
 
 for (group in c('final_level_labels', 'azimuth_medium', 'azimuth_fine')) {
-  write.table(table(seur[[group]]), sprintf("%s_Count.csv", group), quote=FALSE, row.names=FALSE, col.names=FALSE, sep=',')
+  write.table(table(seur[[group]]), sprintf("%s_Count.csv", group), quote=FALSE, row.names=FALSE, col.names=TRUE, sep=',')
 
   bmcite_qc <- PrepLabel(seur, group, sprintf("%s_filtered", group), cutoff = 20)
   p1 <- DimPlot(bmcite_qc, group.by = sprintf("%s_filtered", group), label.size = 3, label = T, repel=T)
