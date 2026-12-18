@@ -1,0 +1,112 @@
+---
+title: "Seurat Merge and Integration Comparison"
+subtitle: "`r params$project`"
+author: "`r params$author`"
+output:
+    rmdformats::html_clean:
+        lightbox: true
+        number_sections: false
+        gallery: true
+        code-fold: true
+        toc_depth: 3
+        fig_width: 10
+        fig_height: 8
+date: "`r Sys.Date()`"
+params:
+  workdir: seurat
+  reference: ref
+  project: ""
+  author: ""
+---
+<style>
+table {
+  white-space: nowrap;
+}
+</style>
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+library(rmdformats)
+library(dplyr)
+library(ggplot2)
+library(gridExtra)
+library(knitr)
+library(stringr)
+```
+
+```{r, include=FALSE}
+# Init Step to make sure that the dependencies are loaded
+data <- data.frame(ID = c(1, 2, 3, 4, 5),
+                  var1 = c('a', 'b', 'c', 'd', 'e'),
+                  var2 = c(1, 1, 0, 0, 1))
+htmltools::tagList(DT::datatable(data, extensions='Buttons', options=list(dom='lBfrtip', buttons = c('copy', 'csv', 'excel'), lengthMenu = list(c(10,25,50,-1), c(10,25,50,"All")))))
+```
+
+# {.tabset .tabset-pills}
+
+```{r DataLoad, include=FALSE}
+buildTable <- function(data, filename, colname, caption, sample_list) {
+  data <- cbind(data, sapply(sample_list, function(x) paste0(Sys.glob(file.path(maindir, x, filename))))) %>% as.data.frame()
+  colnames(data)[length(data)] <- c(colname)
+
+  data[[colname]] <- sprintf(caption, sample_list, data[[colname]])
+  return(data)
+}
+
+maindir <- params$workdir
+```
+
+
+```{r Human, results='asis', eval=params$reference %in% c('hg38', 'hg2024')}
+methods <- Sys.glob(file.path(params$workdir, '*/')) |> basename()
+if (length(methods) > 0) {
+  methods <- str_sort(methods, numeric=T)
+  cat("## Pan-Human Reference {.tabset .tabset-pills}\n\n")
+  
+  data <- methods
+  plots <- list("Final Level Labels Filtered 20"="UMAP_final_level_labels_filtered-20.png", "Final Level Confidence"="FeaturePlot_final_level_confidence.png", "Final Level Labels Filtered 20 - Highlight Cell Type"="UMAP_final_level_labels_filtered-20_HighlightCellType.png")
+  
+  for (name in names(plots)) {
+    plot <- plots[[name]]
+    data <- buildTable(data=data, filename=plot, colname=name, caption=paste0("![", name, " UMAP plot for %s](%s)"), sample_list=methods)
+  }
+  
+  colnames(data)[1] <- 'Sample'
+  rownames(data) <- NULL
+  
+  print(kable(data))
+}
+```
+
+
+
+```{r Mouse, results='asis', eval=params$reference %in% c('mm10', 'mm2024')}
+methods <- Sys.glob(file.path(params$workdir, '*/')) |> basename()
+if (length(methods) > 0) {
+  methods <- str_sort(methods, numeric=T)
+  cat("## Pan-Mouse Reference {.tabset .tabset-pills}\n\n")
+  
+  data <- methods
+  plots <- list("Mapping Score"="FeaturePlot_mapping.score.png", "Prediction Score"="FeaturePlot_predicted.Main_cell_type.score.png", "Prediction Score Violin Plot"="CellScoreViolinPlot_predicted.Main_cell_type.png", "Main Prediction Labels"="UMAP_RNA_predicted.Main_cell_type.png", "Main Prediction Labels - Highlight Cell Type"="UMAP_RNA_predicted.Main_cell_type_HighlightCellTypes.png")
+  
+  for (name in names(plots)) {
+    plot <- plots[[name]]
+    data <- buildTable(data=data, filename=plot, colname=name, caption=paste0("![", name, " UMAP plot for %s](%s)"), sample_list=methods)
+  }
+  
+  colnames(data)[1] <- 'Sample'
+  rownames(data) <- NULL
+  
+  print(kable(data))
+}
+```
+
+``` {r Session Info Header, results='asis', eval=length(Sys.glob(file.path(params$workdir, '*', 'celltyping_sessionInfo.txt'))) > 0}
+cat("## Session Info\n\n")
+```
+``` {r Session Info, comment='', results='markup', attr.output='style="max-height: 500px;"', eval=length(Sys.glob(file.path(params$workdir, '*', 'celltyping_sessionInfo.txt'))) > 0}
+cat(readLines(Sys.glob(file.path(params$workdir, '*', 'celltyping_sessionInfo.txt'))[1]), sep="\n")
+```
+
+<div class="tocify-extend-page" data-unique="tocify-extend-page" style="height: 0;"></div>
+
