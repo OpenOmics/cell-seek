@@ -14,7 +14,7 @@
             "atac_ref": "/data/openomics/references/cell-seek/mouse/refdata-cellranger-arc-mm10-2020-A-2.0.0",
             "vdj_ref": "/data/openomics/references/cell-seek/mouse/refdata-cellranger-vdj-GRCm38-alts-ensembl-7.0.0/",
             "arc_ref": "/data/openomics/references/cell-seek/mouse/refdata-cellranger-arc-mm10-2020-A-2.0.0",
-            "azimuth_pansci": "/data/openmics/references/cell-seek/Azimuth/Mouse/Pansci/"
+            "azimuth_pansci": "/data/openomics/references/cell-seek/Azimuth/Mouse/Pansci/"
         },
         "hg2024": {
             "gex_transcriptome": "/data/openomics/references/cell-seek/human/refdata-gex-GRCh38-2024-A",
