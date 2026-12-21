@@ -64,7 +64,7 @@ for (group in groups) {
   print(VlnPlot(seur, features=paste0(group, '.score'), group.by=group))
   dev.off()
 
-  write.table(table(seur[[group]]), sprintf("%s_Count.csv", group), quote=FALSE, row.names=FALSE, col.names=FALSE, sep=',')
+  write.table(table(seur[[group]]), sprintf("%s_Count.csv", group), quote=FALSE, row.names=FALSE, col.names=TRUE, sep=',')
 
   png(sprintf('FeaturePlot_%s.score.png', group), width=7, height=7, units='in', res = 300)
   print(FeaturePlot(seur, features=paste0(group, '.score')))
