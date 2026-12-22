@@ -42,7 +42,7 @@ htmltools::tagList(DT::datatable(matrix(c(1, 2, 3, 4), 2), extensions=c('Buttons
 
 Initial cell type prediction was run on the sample using Pan-human Azimuth.^[1](#ref1)^ The pre-processed sample was used and annotated using the model via the R interface AzimuthAPI. This model was trained on data for cell types from 23 different tissues. However, it is still just a first-pass prediction and may be missing cell types and would need further evaluation and refinement.
 
-Predictions are made at multiple levels of granularity. The following are the results for the final prediction level, the medium, and final level prediction. If the cell type prediction does not agree across all levels, then the cell is assigned a label of "False".
+The model comprises of labels at different levels of specificity, and predictions are made at multiple levels of granularity. The following are the results for the final prediction level, the medium, and fine level prediction. If the cell type prediction does not agree across all levels, then the cell is assigned a label of "False".
 
 # Final Prediction Level
 
@@ -81,7 +81,7 @@ cat(sprintf("![Feature plot of the final prediction level confidence score](%s)\
 
 # Medium Prediction Level
 
-This is the final prediction which contains the most specific level of cell type prediction for each cell. 
+This is the prediction which contains a medium level of cell type granularity prediction for each cell. 
 
 ## UMAP {.tabset .tabset-pills -}
 
@@ -105,7 +105,7 @@ htmltools::tagList(DT::datatable(data, extensions=c('Buttons', 'SearchBuilder'),
 
 # Fine Prediction Level
 
-This is the final prediction which contains the most specific level of cell type prediction for each cell. 
+This is the prediction which contains a high level of cell type granularity prediction for each cell.
 
 ## UMAP {.tabset .tabset-pills -}
 

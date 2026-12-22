@@ -1,5 +1,5 @@
 ---
-title: "Seurat Merge and Integration Comparison"
+title: "Azimuth Sample Summary Report"
 subtitle: "`r params$project`"
 author: "`r params$author`"
 output:
@@ -61,6 +61,9 @@ maindir <- params$workdir
 methods <- Sys.glob(file.path(params$workdir, '*/')) |> basename()
 if (length(methods) > 0) {
   methods <- str_sort(methods, numeric=T)
+  cat('Initial cell type prediction was run on each sample using Pan-human Azimuth.^[1](#ref1)^ The pre-processed samples were used and annotated using the model via the R interface AzimuthAPI. This model was trained on data for cell types from 23 different tissues. However, it is still just a first-pass prediction and may be missing cell types and would need further evaluation and refinement.
+
+The model comprises of labels at different levels of specificity, and predictions are made at multiple levels of granularity. The following are the results for the final prediction level, the medium, and fine level prediction. If the cell type prediction does not agree across all levels, then the cell is assigned a label of "False".\n\n')
   cat("## Pan-Human Reference {.tabset .tabset-pills}\n\n")
   
   data <- methods
@@ -84,6 +87,7 @@ if (length(methods) > 0) {
 methods <- Sys.glob(file.path(params$workdir, '*/')) |> basename()
 if (length(methods) > 0) {
   methods <- str_sort(methods, numeric=T)
+  cat('Initial cell type prediction was run on each sample using the PanSci mouse reference^[1](#ref1)^ available in Azimuth.^[2](#ref2)^ The pre-processed samples were used and annotated using Azimuth in R. This data set model was trained on data for cell types from 14 different tissues obtained from three mouse strains. However, it is still just a first-pass prediction and may be missing cell types and would need further evaluation and refinement.\n\n')
   cat("## Pan-Mouse Reference {.tabset .tabset-pills}\n\n")
   
   data <- methods
@@ -107,6 +111,19 @@ cat("## Session Info\n\n")
 ``` {r Session Info, comment='', results='markup', attr.output='style="max-height: 500px;"', eval=length(Sys.glob(file.path(params$workdir, '*', 'celltyping_sessionInfo.txt'))) > 0}
 cat(readLines(Sys.glob(file.path(params$workdir, '*', 'celltyping_sessionInfo.txt'))[1]), sep="\n")
 ```
+
+## References
+
+```{r , results='asis', eval=params$reference %in% c('hg38', 'hg2024')}
+cat("##### 1. Sarkar, S., Li, Z., Molla, G., Shenoy, A., Zhang, B., Collins, D., Vasilevsky, N., Gaut, J. P., Puig-Barbe, A., Bueckle, A., Osumi-Sutherland, D., Börner, K., Jain, S., & Satija, R. (2026). Organism-scale annotation with Pan-human Azimuth. bioRxiv, 2026.07.16.738997. https://doi.org/10.64898/2026.07.16.738997 {- #ref1}\n\n")
+```
+
+```{r , results='asis', eval=params$reference %in% c('mm10', 'mm2024')}
+cat("##### 1. Zhang, Z., Schaefer, C., Jiang, W., Lu, Z., Lee, J., Sziraki, A., Abdulraouf, A., Wick, B., Haeussler, M., Li, Z., Molla, G., Satija, R., Zhou, W., & Cao, J. (2025). A panoramic view of cell population dynamics in mammalian aging. Science, 387(6731), eadn3949. https://doi.org/10.1126/science.adn3949 {#ref1 -}\n\n")
+
+cat("##### 2. Hao, Y., Hao, S., Andersen-Nissen, E., Mauck, W. M., Zheng, S., Butler, A., Lee, M. J., Wilk, A. J., Darby, C., Zager, M., Hoffman, P., Stoeckius, M., Papalexi, E., Mimitou, E. P., Jain, J., Srivastava, A., Stuart, T., Fleming, L. M., Yeung, B., … Satija, R. (2021). Integrated analysis of multimodal single-cell data. Cell, 184(13), 3573-3587.e29. https://doi.org/10.1016/j.cell.2021.04.048 {#ref2 -}\n\n")
+```
+
 
 <div class="tocify-extend-page" data-unique="tocify-extend-page" style="height: 0;"></div>
 
