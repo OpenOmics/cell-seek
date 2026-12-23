@@ -87,9 +87,9 @@
         "gres": "lscratch:100"
     },
     "azimuth_human": {
-        "mem": "32g"
+        "mem": "128g"
     } ,
     "azimuth_mouse": {
-        "mem": "32g"
+        "mem": "128g"
     }
 }
