@@ -63,8 +63,9 @@ if (length(methods) > 0) {
   methods <- str_sort(methods, numeric=T)
   cat('Initial cell type prediction was run on each sample using Pan-human Azimuth.^[1](#ref1)^ The pre-processed samples were used and annotated using the model via the R interface AzimuthAPI. This model was trained on data for cell types from 23 different tissues. However, it is still just a first-pass prediction and may be missing cell types and would need further evaluation and refinement.
 
-The model comprises of labels at different levels of specificity, and predictions are made at multiple levels of granularity. The following are the results for the final prediction level, the medium, and fine level prediction. If the cell type prediction does not agree across all levels, then the cell is assigned a label of "False".\n\n')
+The model comprises of labels at different levels of specificity, and predictions are made at multiple levels of granularity. The following are the results for the final prediction level, the medium, and fine level prediction. The final level represents the highest-resolution prediction for each cell, and the level granularity may vary depending on cell type. To provide uniform resolutions across cell types, a refinement step maps the prediction to medium and fine granularity levels. If the cell type prediction does not agree across all levels, then the cell is assigned a label of "False" in the medium and fine outputs.\n\n')
   cat("## Pan-Human Reference {.tabset .tabset-pills}\n\n")
+  cat("### Final Level\n\n")
   
   data <- methods
   plots <- list("Final Level Labels Filtered 20"="UMAP_final_level_labels_filtered-20.png", "Final Level Confidence"="FeaturePlot_final_level_confidence.png", "Final Level Labels Filtered 20 - Highlight Cell Type"="UMAP_final_level_labels_filtered-20_HighlightCellType.png")
@@ -77,6 +78,38 @@ The model comprises of labels at different levels of specificity, and prediction
   colnames(data)[1] <- 'Sample'
   rownames(data) <- NULL
   
+  print(kable(data))
+
+
+  cat("### Medium Level \n\n")
+
+  data <- methods
+  plots <- list("Medium Level Labels Filtered 20"="UMAP_azimuth_medium_filtered-20.png", "Medium Level Labels Filtered 20 - Highlight Cell Type"="UMAP_azimuth_medium_filtered-20_HighlightCellType.png")
+
+  for (name in names(plots)) {
+    plot <- plots[[name]]
+    data <- buildTable(data=data, filename=plot, colname=name, caption=paste0("![", name, " UMAP plot for %s](%s)"), sample_list=methods)
+  }
+
+  colnames(data)[1] <- 'Sample'
+  rownames(data) <- NULL
+
+  print(kable(data))
+
+
+    cat("### Fine Level \n\n")
+
+  data <- methods
+  plots <- list("Fine Level Labels Filtered 20"="UMAP_azimuth_fine_filtered-20.png", "Fine Level Labels Filtered 20 - Highlight Cell Type"="UMAP_azimuth_fine_filtered-20_HighlightCellType.png")
+
+  for (name in names(plots)) {
+    plot <- plots[[name]]
+    data <- buildTable(data=data, filename=plot, colname=name, caption=paste0("![", name, " UMAP plot for %s](%s)"), sample_list=methods)
+  }
+
+  colnames(data)[1] <- 'Sample'
+  rownames(data) <- NULL
+
   print(kable(data))
 }
 ```
