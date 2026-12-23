@@ -1,0 +1,139 @@
+---
+title: "Preliminary QC Report for Sample `r params$sample`"
+subtitle: "Initial Sample Preprocessing"
+date: '`r Sys.Date()`'
+output:
+    rmdformats::robobook:
+        lightbox: true
+        number_sections: true
+        gallery: true
+        code-fold: true
+        toc_depth: 3
+params:
+  workdir: seurat
+  sample: sample
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message=FALSE, warning = FALSE, results='asis')
+options(knitr.graphics.error = FALSE)
+```
+
+```{r Packages, message=FALSE}
+library(knitr)
+library(stringr)
+library(dplyr)
+library(base64enc)
+library(xfun)
+# library(kableExtra)
+# library(scater)
+```
+
+```{r Input, include=FALSE}
+seuratdir <- params$seuratdir
+```
+
+
+```{r, include=FALSE}
+# Init Step to make sure that the dependencies are loaded
+htmltools::tagList(DT::datatable(matrix(c(1, 2, 3, 4), 2), extensions=c('Buttons', 'SearchBuilder'), options=list(dom='QlBfrtip', buttons = c('copy', 'csv', 'excel'), lengthMenu = list(c(10,25,50,-1), c(10,25,50,"All")))))
+
+```
+
+Initial cell type prediction was run on the sample using Pan-human Azimuth.^[1](#ref1)^ The pre-processed sample was used and annotated using the model via the R interface AzimuthAPI. This model was trained on data for cell types from 23 different tissues. However, it is still just a first-pass prediction and may be missing cell types and would need further evaluation and refinement.
+
+The model comprises of labels at different levels of specificity, and predictions are made at multiple levels of granularity. The following are the results for the final prediction level, the medium, and fine level prediction. The final level represents the highest-resolution prediction for each cell, and the level granularity may vary depending on cell type. To provide uniform resolutions across cell types, a refinement step maps the prediction to medium and fine granularity levels. If the cell type prediction does not agree across all levels, then the cell is assigned a label of "False" in the medium and fine outputs.
+
+# Final Prediction Level
+
+This is the final prediction which contains the most specific level of cell type prediction for each cell. 
+
+## UMAP {.tabset .tabset-pills -}
+
+The labels were filtered so that predictions that had fewer than 20 cells associated with them were grouped together as "other".
+
+```{r, results='asis'}
+cat("### Grouped {-}\n\n")
+cat(sprintf("![UMAP plot of final prediction level after filtering to only keep labels with at least 20 cells](%s)\n\n", file.path(params$workdir, 'UMAP_final_level_labels_filtered-20.png')))
+
+cat("### Highlight {-}\n\n")
+cat(sprintf("![UMAP plot highlighting the cells by final prediction level after filtering to only keep labels with at least 20 cells](%s)\n\n", file.path(params$workdir, 'UMAP_final_level_labels_filtered-20_HighlightCellType.png')))
+```
+
+
+## Cell Count {-}
+
+```{r, results='asis'}
+data <- read.csv(file.path(params$workdir, 'final_level_labels_Count.csv'))
+colnames(data) <- c('Cell Type', 'Count')
+htmltools::tagList(DT::datatable(data, extensions=c('Buttons', 'SearchBuilder'), rownames=F, options=list(dom='fQrtlipB', buttons = c('copy', 'csv', 'excel'), lengthMenu = list(c(10,25,50,-1), c(10,25,50,"All")))))
+```
+
+
+## Prediction Score {-}
+
+The prediction score for each cell corresponds to the confidence score for each annotation.
+
+```{r, results='asis'}
+cat(sprintf("![Feature plot of the final prediction level confidence score](%s)\n\n", file.path(params$workdir, 'FeaturePlot_final_level_confidence.png')))
+```
+
+
+# Medium Prediction Level
+
+This is the prediction which contains a medium level of cell type granularity prediction for each cell. 
+
+## UMAP {.tabset .tabset-pills -}
+
+The labels were filtered so that predictions that had fewer than 20 cells associated with them were grouped together as "other".
+
+```{r, results='asis'}
+cat("### Grouped {-}\n\n")
+cat(sprintf("![UMAP plot of medium prediction level after filtering to only keep labels with at least 20 cells](%s)\n\n", file.path(params$workdir, 'UMAP_azimuth_medium_filtered-20.png')))
+
+cat("### Highlight {-}\n\n")
+cat(sprintf("![UMAP plot highlighting the cells by medium prediction level after filtering to only keep labels with at least 20 cells](%s)\n\n", file.path(params$workdir, 'UMAP_azimuth_medium_filtered-20_HighlightCellType.png')))
+```
+
+## Cell Count {-}
+
+```{r, results='asis'}
+data <- read.csv(file.path(params$workdir, 'azimuth_medium_Count.csv'))
+colnames(data) <- c('Cell Type', 'Count')
+htmltools::tagList(DT::datatable(data, extensions=c('Buttons', 'SearchBuilder'), rownames=F, options=list(dom='fQrtlipB', buttons = c('copy', 'csv', 'excel'), lengthMenu = list(c(10,25,50,-1), c(10,25,50,"All")))))
+```
+
+# Fine Prediction Level
+
+This is the prediction which contains a high level of cell type granularity prediction for each cell.
+
+## UMAP {.tabset .tabset-pills -}
+
+The labels were filtered so that predictions that had fewer than 20 cells associated with them were grouped together as "other".
+
+```{r, results='asis'}
+cat("### Grouped {-}\n\n")
+cat(sprintf("![UMAP plot of fine prediction level after filtering to only keep labels with at least 20 cells](%s)\n\n", file.path(params$workdir, 'UMAP_azimuth_fine_filtered-20.png')))
+
+cat("### Highlight {-}\n\n")
+cat(sprintf("![UMAP plot highlighting the cells by fine prediction level after filtering to only keep labels with at least 20 cells](%s)\n\n", file.path(params$workdir, 'UMAP_azimuth_fine_filtered-20_HighlightCellType.png')))
+```
+
+## Cell Count {-}
+
+```{r, results='asis'}
+data <- read.csv(file.path(params$workdir, 'azimuth_fine_Count.csv'))
+colnames(data) <- c('Cell Type', 'Count')
+htmltools::tagList(DT::datatable(data, extensions=c('Buttons', 'SearchBuilder'), rownames=F, options=list(dom='fQrtlipB', buttons = c('copy', 'csv', 'excel'), lengthMenu = list(c(10,25,50,-1), c(10,25,50,"All")))))
+```
+
+
+
+# Session Info
+```{r Session Info, comment='', results='markup', attr.output='style="max-height: 500px;"'}
+cat(readLines(file.path(params$workdir, 'celltyping_sessionInfo.txt')), sep="\n")
+```
+
+# References
+
+##### 1. Sarkar, S., Li, Z., Molla, G., Shenoy, A., Zhang, B., Collins, D., Vasilevsky, N., Gaut, J. P., Puig-Barbe, A., Bueckle, A., Osumi-Sutherland, D., Börner, K., Jain, S., & Satija, R. (2026). Organism-scale annotation with Pan-human Azimuth. bioRxiv, 2026.07.16.738997. https://doi.org/10.64898/2026.07.16.738997 {- #ref1}

@@ -85,5 +85,11 @@
         "partition": "norm",
         "time": "1-00:00:00",
         "gres": "lscratch:100"
-    }   
+    },
+    "azimuth_human": {
+        "mem": "128g"
+    } ,
+    "azimuth_mouse": {
+        "mem": "128g"
+    }
 }
