@@ -67,5 +67,11 @@
         "threads": "16",
         "mem": "240g",
         "time": "1-00:00:00"
+    },
+    "azimuth_human": {
+        "mem": "32g"
+    } ,
+    "azimuth_mouse": {
+        "mem": "32g"
     }
 }
